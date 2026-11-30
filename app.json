@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "BlackLine Studios",
+    "slug": "blackline-studios-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#131313",
+    "primaryColor": "#C59B63",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.blacklinestudios.mobile"
+    },
+    "android": {
+      "package": "com.blacklinestudios.mobile"
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
