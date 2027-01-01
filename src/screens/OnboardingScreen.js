@@ -184,14 +184,16 @@ export default function OnboardingScreen() {
           <TouchableOpacity
             style={styles.ghostLinkBtn}
             onPress={() => {
-              signInAsVipGuest().catch(() => {
-                setAppStage('main');
-                showToast('Welcome back, Marcus • Tier I VIP');
+              signInAsVipGuest().catch((err) => {
+                showToast(
+                  err?.message || 'Unable to start guest session',
+                  'error-outline'
+                );
               });
             }}
             activeOpacity={0.8}
           >
-            <Text style={styles.ghostLinkBrass}>VIP Preview</Text>
+            <Text style={styles.ghostLinkBrass}>Guest Access</Text>
           </TouchableOpacity>
         </View>
       </View>

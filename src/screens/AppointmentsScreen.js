@@ -12,17 +12,11 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS } from '../theme/obsidianTheme';
 import { useMobile } from '../context/MobileContext';
 
-const RESCHEDULE_OPTIONS = [
-  'Wed, Oct 16 • 11:15 AM',
-  'Thu, Oct 17 • 02:00 PM',
-  'Fri, Oct 18 • 04:15 PM',
-  'Sat, Oct 19 • 01:00 PM',
-];
-
 export default function AppointmentsScreen() {
   const {
     appointments,
     upcomingDays,
+    userProfile,
     cancelUpcomingAppointment,
     rescheduleUpcomingAppointment,
     syncAppointmentCalendar,
@@ -161,7 +155,25 @@ export default function AppointmentsScreen() {
         {/* UPCOMING VIEW */}
         {tabKey === 'upcoming' && (
           <View style={styles.viewStack}>
-            {appointments.upcoming.map((item) => (
+            {appointments.upcoming.length === 0 ? (
+              <View style={styles.cleanSlateCard}>
+                <View style={styles.cleanSlateIconCircle}>
+                  <MaterialIcons
+                    name="event-available"
+                    size={24}
+                    color={COLORS.primary}
+                  />
+                </View>
+                <Text style={styles.cleanSlateTitle}>
+                  No Upcoming Reservations
+                </Text>
+                <Text style={styles.cleanSlateBody}>
+                  Your schedule is open. Tap below to reserve your preferred
+                  master barber and chair time.
+                </Text>
+              </View>
+            ) : (
+              appointments.upcoming.map((item) => (
               <View key={item.id} style={styles.apptCard}>
                 {/* Header row: Timing badge & Status */}
                 <View style={styles.cardHeaderRow}>
@@ -351,7 +363,8 @@ export default function AppointmentsScreen() {
                   </View>
                 )}
               </View>
-            ))}
+            ))
+            )}
 
             {/* Studio Experience Perk Banner */}
             <View style={styles.perkBanner}>
@@ -378,7 +391,23 @@ export default function AppointmentsScreen() {
         {/* PAST VIEW */}
         {tabKey === 'past' && (
           <View style={styles.viewStack}>
-            {appointments.past.map((item) => (
+            {appointments.past.length === 0 ? (
+              <View style={styles.cleanSlateCard}>
+                <View style={styles.cleanSlateIconCircle}>
+                  <MaterialIcons
+                    name="history"
+                    size={24}
+                    color={COLORS.primary}
+                  />
+                </View>
+                <Text style={styles.cleanSlateTitle}>No Completed Visits Yet</Text>
+                <Text style={styles.cleanSlateBody}>
+                  Your past studio cuts, settlement receipts, and one-tap rebook
+                  history will appear here after your first completed visit.
+                </Text>
+              </View>
+            ) : (
+              appointments.past.map((item) => (
               <View key={item.id} style={styles.apptCard}>
                 <View style={styles.cardHeaderRow}>
                   <Text style={styles.pastDateText}>{item.dateText}</Text>
@@ -419,7 +448,8 @@ export default function AppointmentsScreen() {
                   </TouchableOpacity>
                 </View>
               </View>
-            ))}
+            ))
+            )}
           </View>
         )}
 
@@ -472,8 +502,9 @@ export default function AppointmentsScreen() {
               </View>
               <Text style={styles.cleanSlateTitle}>Clean Slate</Text>
               <Text style={styles.cleanSlateBody}>
-                No other appointments have been cancelled. Your punctual
-                attendance score remains at 98%.
+                {appointments.cancelled.length === 0
+                  ? `No appointments have been cancelled. Your punctual attendance score remains at ${userProfile.attendanceScore}%.`
+                  : `Your punctual attendance score remains at ${userProfile.attendanceScore}%.`}
               </Text>
             </View>
           </View>
@@ -764,7 +795,9 @@ export default function AppointmentsScreen() {
               </View>
               <View style={styles.detailsRow}>
                 <Text style={styles.detailsKey}>Payment Method</Text>
-                <Text style={styles.detailsVal}>Apple Pay (•••• 4018)</Text>
+                <Text style={styles.detailsVal}>
+                  {receiptTarget?.paymentMethod || 'Pay in Studio'}
+                </Text>
               </View>
               <View style={styles.detailsRow}>
                 <Text style={styles.detailsKey}>Total Settled</Text>

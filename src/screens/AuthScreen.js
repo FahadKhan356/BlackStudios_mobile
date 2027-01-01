@@ -14,7 +14,7 @@ import {
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
 import { MOBILE_ASSETS } from '../data/mobileData';
-import { GoldButton, SecondaryButton } from '../components/ObsidianUI';
+import { GoldButton } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
 export default function AuthScreen() {
@@ -224,7 +224,7 @@ export default function AuthScreen() {
                     style={styles.textInput}
                     value={fullName}
                     onChangeText={setFullName}
-                    placeholder="Marcus Johnson"
+                    placeholder="Full Name"
                     placeholderTextColor={COLORS.outline}
                     autoCapitalize="words"
                   />
@@ -241,7 +241,7 @@ export default function AuthScreen() {
                     value={phone}
                     onChangeText={setPhone}
                     keyboardType="phone-pad"
-                    placeholder="(210) 555-8291"
+                    placeholder="(210) 555-0100"
                     placeholderTextColor={COLORS.outline}
                   />
                 </View>
@@ -265,7 +265,7 @@ export default function AuthScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
-                placeholder="you@blacklinevip.com"
+                placeholder="you@example.com"
                 placeholderTextColor={COLORS.outline}
               />
             </View>
@@ -381,12 +381,6 @@ export default function AuthScreen() {
             )}
           </View>
         </TouchableOpacity>
-
-        <SecondaryButton
-          label="Browse Studio Menu Offline"
-          icon="content-cut"
-          onPress={() => setAppStage('main')}
-        />
       </ScrollView>
     </KeyboardAvoidingView>
   );

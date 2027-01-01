@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
-import { MOBILE_BARBERS } from '../data/mobileData';
 import { ObsidianDivider } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
@@ -19,6 +18,7 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
     lastBooking,
     currentBarber,
     barbers,
+    studioInfo,
     effectiveServices,
     totalPrice,
     totalDuration,
@@ -55,11 +55,9 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
 
   const activeBooking = bookingProp || lastBooking;
   const barber =
-    barbers.find((b) => b.id === activeBooking?.barberId) ||
-    currentBarber ||
-    MOBILE_BARBERS[0];
+    barbers.find((b) => b.id === activeBooking?.barberId) || currentBarber;
 
-  const refCode = activeBooking?.refCode || '#BLS-8492';
+  const refCode = activeBooking?.refCode || '';
   const serviceTitle =
     activeBooking?.serviceTitle ||
     effectiveServices.map((s) => s.name).join(' + ');
@@ -67,7 +65,7 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
   const priceLabel = activeBooking?.price || `$${totalPrice.toFixed(2)}`;
   const dateTimeLabel =
     activeBooking?.dateTimeText ||
-    `${selectedDateObj.fullLabel}, 2024 • ${selectedTimeSlot}`;
+    `${selectedDateObj.fullLabel} • ${selectedTimeSlot}`;
 
   const handleCalendarToggle = async () => {
     if (!addedToCalendar) {
@@ -101,8 +99,11 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
 
         <Text style={styles.headline}>Appointment Confirmed</Text>
         <Text style={styles.subtitle}>
-          Your chair is reserved. We&apos;ve sent a confirmation to{' '}
-          <Text style={styles.phoneHighlight}>{userProfile.phone}</Text>.
+          Your chair is reserved. Confirmation saved to{' '}
+          <Text style={styles.phoneHighlight}>
+            {userProfile.phone || userProfile.email || 'your VIP profile'}
+          </Text>
+          .
         </Text>
 
         <View style={styles.refPill}>
@@ -189,9 +190,13 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
           </View>
           <View style={styles.specTextCol}>
             <Text style={styles.specLabel}>LOCATION</Text>
-            <Text style={styles.specValue}>BlackLine Studios Flagship</Text>
+            <Text style={styles.specValue}>
+              {studioInfo?.name || 'BlackLine Studios Flagship'}
+            </Text>
             <Text style={styles.specSub}>
-              1214 Babcock Rd, San Antonio, TX 78201
+              {studioInfo
+                ? `${studioInfo.address}, ${studioInfo.city}, ${studioInfo.state} ${studioInfo.zip}`
+                : '1214 Babcock Rd, San Antonio, TX 78201'}
             </Text>
           </View>
         </View>

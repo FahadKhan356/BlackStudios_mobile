@@ -12,36 +12,25 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS } from '../theme/obsidianTheme';
-import { ALL_MOBILE_SERVICES, MOBILE_BARBERS } from '../data/mobileData';
 import { to24HourSlot } from '../db/firestoreSchema';
 import { useMobile } from '../context/MobileContext';
 
-const DAYS_LIST = [
-  { dayName: 'Mon', dayNum: '14', fullLabel: 'Mon, Oct 14', hasDot: false, closed: false },
-  { dayName: 'Tue', dayNum: '15', fullLabel: 'Tue, Oct 15', hasDot: true, closed: false },
-  { dayName: 'Wed', dayNum: '16', fullLabel: 'Wed, Oct 16', hasDot: true, closed: false },
-  { dayName: 'Thu', dayNum: '17', fullLabel: 'Thu, Oct 17', hasDot: true, closed: false },
-  { dayName: 'Fri', dayNum: '18', fullLabel: 'Fri, Oct 18', hasDot: true, closed: false },
-  { dayName: 'Sat', dayNum: '19', fullLabel: 'Sat, Oct 19', hasDot: true, closed: false },
-  { dayName: 'Sun', dayNum: '20', fullLabel: 'Sun, Oct 20', hasDot: false, closed: true },
-];
-
 const MORNING_SLOTS = [
-  { time: '09:30 AM', locked: false },
-  { time: '10:30 AM', locked: true },
-  { time: '11:15 AM', locked: false },
+  { time: '09:30 AM' },
+  { time: '10:30 AM' },
+  { time: '11:15 AM' },
 ];
 
 const AFTERNOON_SLOTS = [
-  { time: '01:00 PM', locked: false },
-  { time: '02:00 PM', locked: false },
-  { time: '03:00 PM', locked: true },
-  { time: '04:15 PM', locked: false },
+  { time: '01:00 PM' },
+  { time: '02:00 PM' },
+  { time: '03:00 PM' },
+  { time: '04:15 PM' },
 ];
 
 const EVENING_SLOTS = [
-  { time: '05:30 PM', locked: false },
-  { time: '06:15 PM', locked: false },
+  { time: '05:30 PM' },
+  { time: '06:15 PM' },
 ];
 
 export default function BookAppointmentScreen() {
@@ -74,11 +63,34 @@ export default function BookAppointmentScreen() {
   const [servicePickerOpen, setServicePickerOpen] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
-  const daysToRender = upcomingDays && upcomingDays.length > 0 ? upcomingDays : DAYS_LIST;
+  const daysToRender = upcomingDays || [];
   const isSlotTaken = (slot) =>
-    slot.locked || (bookedSlotsSet && bookedSlotsSet.has(to24HourSlot(slot.time)));
+    Boolean(bookedSlotsSet && bookedSlotsSet.has(to24HourSlot(slot.time)));
 
-  const serviceSummaryTitle = effectiveServices.map((s) => s.name).join(' + ');
+  const serviceSummaryTitle =
+    effectiveServices.map((s) => s.name).join(' + ') || 'Select a service';
+
+  if (!currentBarber) {
+    return (
+      <View
+        style={[
+          styles.container,
+          { alignItems: 'center', justifyContent: 'center', padding: 24 },
+        ]}
+      >
+        <ActivityIndicator color={COLORS.primary} size="large" />
+        <Text
+          style={{
+            color: COLORS.onSurfaceVariant,
+            marginTop: 12,
+            fontSize: 13,
+          }}
+        >
+          Loading live studio schedule...
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <ScrollView
@@ -203,20 +215,20 @@ export default function BookAppointmentScreen() {
             </View>
           </View>
           <View style={styles.weekArrowsRow}>
-            <TouchableOpacity
-              style={styles.weekArrowBtn}
-              onPress={() => showToast('Showing October 14–20 schedule')}
-            >
-              <MaterialIcons
-                name="chevron-left"
-                size={18}
-                color={COLORS.onSurfaceVariant}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.weekArrowBtn}
-              onPress={() => showToast('Showing October 14–20 schedule')}
-            >
+              <TouchableOpacity
+                style={styles.weekArrowBtn}
+                onPress={() => showToast('Showing live 7-day booking window')}
+              >
+                <MaterialIcons
+                  name="chevron-left"
+                  size={18}
+                  color={COLORS.onSurfaceVariant}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.weekArrowBtn}
+                onPress={() => showToast('Showing live 7-day booking window')}
+              >
               <MaterialIcons
                 name="chevron-right"
                 size={18}

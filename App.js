@@ -65,6 +65,7 @@ function MobileAppShell() {
     navigateTo,
     unreadCount,
     userProfile,
+    studioInfo,
     appointments,
     toast,
     qrPassModalOpen,
@@ -367,19 +368,24 @@ function MobileAppShell() {
                 color={COLORS.primary}
               />
               <Text style={styles.qrCodeRef}>
-                {nextVisit?.refCode || '#BLS-8492'} • TIER I VIP
+                {nextVisit?.refCode || userProfile.memberCode || 'VIP PASS'} •{' '}
+                {userProfile.tier}
               </Text>
             </View>
 
             <View style={styles.passMeta}>
-              <Text style={styles.passPatron}>{userProfile.name}</Text>
+              <Text style={styles.passPatron}>
+                {userProfile.name || 'BlackLine Patron'}
+              </Text>
               <Text style={styles.passDetail}>
                 {nextVisit
                   ? `${nextVisit.dateTimeText} with ${nextVisit.barberName}`
                   : 'Ready for express studio check-in'}
               </Text>
               <Text style={styles.passLocation}>
-                1214 Babcock Rd, Studio 4B • San Antonio, TX
+                {studioInfo
+                  ? `${studioInfo.address} • ${studioInfo.city}, ${studioInfo.state}`
+                  : 'BlackLine Studios Flagship'}
               </Text>
             </View>
 

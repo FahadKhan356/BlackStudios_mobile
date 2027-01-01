@@ -7,10 +7,11 @@ import {
   TouchableOpacity,
   TextInput,
   ImageBackground,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS } from '../theme/obsidianTheme';
-import { ALL_MOBILE_SERVICES, MOBILE_ASSETS } from '../data/mobileData';
+import { MOBILE_ASSETS } from '../data/mobileData';
 import { useMobile } from '../context/MobileContext';
 
 const FILTER_TABS = [
@@ -48,6 +49,7 @@ export default function ServicesScreen() {
     setActiveTab,
     navigateTo,
     services,
+    catalogLoading,
   } = useMobile();
 
   const [activeFilter, setActiveFilter] = useState('all');
@@ -176,7 +178,14 @@ export default function ServicesScreen() {
         </View>
 
         {/* Services Listing Stack */}
-        {visibleGroups.length === 0 ? (
+        {catalogLoading && services.length === 0 ? (
+          <View style={styles.emptyStateBox}>
+            <ActivityIndicator color={COLORS.primary} size="large" />
+            <Text style={[styles.emptyStateSub, { marginTop: 12 }]}>
+              Loading live grooming menu...
+            </Text>
+          </View>
+        ) : visibleGroups.length === 0 ? (
           <View style={styles.emptyStateBox}>
             <MaterialIcons
               name="search-off"
@@ -212,7 +221,11 @@ export default function ServicesScreen() {
                     />
                     <Text style={styles.categoryTitle}>{group.title}</Text>
                   </View>
-                  <Text style={styles.categoryCount}>{group.countLabel}</Text>
+                  <Text style={styles.categoryCount}>
+                    {group.key === 'combos'
+                      ? 'Recommended'
+                      : `${group.items.length} Offerings`}
+                  </Text>
                 </View>
 
                 <View style={styles.cardsStack}>

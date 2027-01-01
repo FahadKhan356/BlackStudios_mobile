@@ -9,15 +9,11 @@ import {
   ImageBackground,
   Linking,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS } from '../theme/obsidianTheme';
-import {
-  HOME_SIGNATURE_SERVICES,
-  MOBILE_ASSETS,
-  MOBILE_BARBERS,
-  STUDIO_CUTS_GALLERY,
-} from '../data/mobileData';
+import { MOBILE_ASSETS } from '../data/mobileData';
 import { useMobile } from '../context/MobileContext';
 
 export default function HomeScreen() {
@@ -30,6 +26,8 @@ export default function HomeScreen() {
     userProfile,
     loyaltyPoints,
     appointments,
+    catalogLoading,
+    studioInfo,
     barbers,
     services,
     lookbookItems,
@@ -37,25 +35,32 @@ export default function HomeScreen() {
   } = useMobile();
 
   const nextUpcoming = appointments?.upcoming?.[0] || null;
+  const featuredBarber = barbers[0] || null;
 
   const signatureServices = services.filter((s) => s.isSignature);
   const homeServicesList =
-    signatureServices.length > 0 ? signatureServices : HOME_SIGNATURE_SERVICES;
+    signatureServices.length > 0 ? signatureServices : services.slice(0, 4);
   const featuredCuts = lookbookItems.filter((c) => c.isFeatured);
   const homeGalleryList =
-    featuredCuts.length > 0 ? featuredCuts : STUDIO_CUTS_GALLERY;
+    featuredCuts.length > 0 ? featuredCuts : lookbookItems.slice(0, 4);
 
   const [selectedGalleryCut, setSelectedGalleryCut] = useState(null);
 
+  const studioAddress = studioInfo
+    ? `${studioInfo.address}, ${studioInfo.city}, ${studioInfo.state} ${studioInfo.zip}`
+    : '1214 Babcock Rd, San Antonio, TX 78201';
+  const studioPhone = studioInfo?.phone || '(210) 555-0198';
+
   const openGoogleMaps = () => {
     Linking.openURL(
-      'https://maps.google.com/?q=1214+Babcock+Rd+San+Antonio+TX+78201'
-    ).catch(() => showToast('Opening 1214 Babcock Rd in Maps'));
+      `https://maps.google.com/?q=${encodeURIComponent(studioAddress)}`
+    ).catch(() => showToast('Opening studio directions in Maps'));
   };
 
   const callStudio = () => {
-    Linking.openURL('tel:2105550198').catch(() =>
-      showToast('Calling BlackLine Flagship (210) 555-0198')
+    const digits = studioPhone.replace(/[^0-9]/g, '');
+    Linking.openURL(`tel:${digits}`).catch(() =>
+      showToast(`Calling ${studioPhone}`)
     );
   };
 
@@ -125,8 +130,16 @@ export default function HomeScreen() {
           <View style={styles.instantTimeRow}>
             <MaterialIcons name="schedule" size={16} color={COLORS.primary} />
             <Text style={styles.instantTimeSub}>
-              Today at 2:30 PM with{' '}
-              <Text style={styles.instantBarberHighlight}>Mateo Cruz</Text>
+              {featuredBarber ? (
+                <>
+                  Live availability with{' '}
+                  <Text style={styles.instantBarberHighlight}>
+                    {featuredBarber.name}
+                  </Text>
+                </>
+              ) : (
+                'Check live specialist chair openings'
+              )}
             </Text>
           </View>
         </View>
@@ -135,7 +148,11 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.claimSlotBtn}
             activeOpacity={0.85}
-            onPress={() => quickBookBarber('mateo', '02:00 PM')}
+            onPress={() =>
+              featuredBarber
+                ? quickBookBarber(featuredBarber.id, '02:00 PM')
+                : setActiveTab('book-appointment')
+            }
           >
             <Text style={styles.claimSlotBtnText}>Claim Slot</Text>
             <MaterialIcons
@@ -160,7 +177,9 @@ export default function HomeScreen() {
           <Text style={styles.sectionLabelCaps}>YOUR NEXT VISIT</Text>
           <View style={styles.inHoursRow}>
             <View style={styles.smallDot} />
-            <Text style={styles.inHoursText}>In 26 Hours</Text>
+            <Text style={styles.inHoursText}>
+              {nextUpcoming ? nextUpcoming.timingBadge : 'Ready to Book'}
+            </Text>
           </View>
         </View>
 
@@ -271,53 +290,59 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.barbersHorizontalList}
-        >
-          {barbers.map((barber) => (
-            <TouchableOpacity
-              key={barber.id}
-              style={styles.barberCard}
-              activeOpacity={0.9}
-              onPress={() =>
-                navigateTo('barber-detail', { barberId: barber.id })
-              }
-            >
-              <View style={styles.barberAvatarWrapper}>
-                <Image
-                  source={{ uri: barber.avatar }}
-                  style={styles.barberAvatar}
-                />
-                <View style={styles.ratingBadge}>
-                  <MaterialIcons
-                    name="star"
-                    size={11}
-                    color={COLORS.primary}
-                  />
-                  <Text style={styles.ratingBadgeText}>{barber.rating}</Text>
-                </View>
-              </View>
-
-              <Text style={styles.barberName}>{barber.name}</Text>
-              <Text style={styles.barberRole}>{barber.role.toUpperCase()}</Text>
-              <Text style={styles.barberSpecialty} numberOfLines={1}>
-                {barber.specialty}
-              </Text>
-
+        {catalogLoading && barbers.length === 0 ? (
+          <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+            <ActivityIndicator color={COLORS.primary} />
+          </View>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.barbersHorizontalList}
+          >
+            {barbers.map((barber) => (
               <TouchableOpacity
-                style={styles.bookBarberBtn}
-                activeOpacity={0.8}
-                onPress={() => quickBookBarber(barber.id)}
+                key={barber.id}
+                style={styles.barberCard}
+                activeOpacity={0.9}
+                onPress={() =>
+                  navigateTo('barber-detail', { barberId: barber.id })
+                }
               >
-                <Text style={styles.bookBarberBtnText}>
-                  Book {barber.name.split(' ')[0]}
+                <View style={styles.barberAvatarWrapper}>
+                  <Image
+                    source={{ uri: barber.avatar }}
+                    style={styles.barberAvatar}
+                  />
+                  <View style={styles.ratingBadge}>
+                    <MaterialIcons
+                      name="star"
+                      size={11}
+                      color={COLORS.primary}
+                    />
+                    <Text style={styles.ratingBadgeText}>{barber.rating}</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.barberName}>{barber.name}</Text>
+                <Text style={styles.barberRole}>{barber.role.toUpperCase()}</Text>
+                <Text style={styles.barberSpecialty} numberOfLines={1}>
+                  {barber.specialty}
                 </Text>
+
+                <TouchableOpacity
+                  style={styles.bookBarberBtn}
+                  activeOpacity={0.8}
+                  onPress={() => quickBookBarber(barber.id)}
+                >
+                  <Text style={styles.bookBarberBtnText}>
+                    Book {barber.name.split(' ')[0]}
+                  </Text>
+                </TouchableOpacity>
               </TouchableOpacity>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+            ))}
+          </ScrollView>
+        )}
       </View>
 
       {/* Popular Services Grid */}
@@ -455,7 +480,9 @@ export default function HomeScreen() {
         >
           <View style={{ flex: 1 }}>
             <View style={styles.flagshipTitleRow}>
-              <Text style={styles.flagshipTitle}>BlackLine Flagship</Text>
+              <Text style={styles.flagshipTitle}>
+                {studioInfo?.name || 'BlackLine Flagship'}
+              </Text>
               <View style={styles.openNowPill}>
                 <View style={styles.openNowDot} />
                 <Text style={styles.openNowText}>Open Now</Text>
@@ -467,9 +494,7 @@ export default function HomeScreen() {
                 size={17}
                 color={COLORS.primary}
               />
-              <Text style={styles.addressText}>
-                1214 Babcock Rd, San Antonio, TX 78201
-              </Text>
+              <Text style={styles.addressText}>{studioAddress}</Text>
             </View>
           </View>
           <TouchableOpacity
@@ -526,7 +551,7 @@ export default function HomeScreen() {
           <View style={styles.phoneLine}>
             <TouchableOpacity style={styles.phoneBtn} onPress={callStudio}>
               <MaterialIcons name="call" size={18} color={COLORS.primary} />
-              <Text style={styles.phoneBtnText}>(210) 555-0198</Text>
+              <Text style={styles.phoneBtnText}>{studioPhone}</Text>
             </TouchableOpacity>
             <View style={styles.loungeTag}>
               <Text style={styles.loungeTagText}>
