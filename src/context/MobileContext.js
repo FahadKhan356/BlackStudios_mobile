@@ -23,6 +23,7 @@ import {
   subscribeUserProfile,
   updatePatronFormulaDoc,
   updatePatronProfileDoc,
+  updatePatronSavedLooksDoc,
 } from '../services/userService';
 import {
   ensurePatronProfile,
@@ -521,13 +522,26 @@ export function MobileProvider({ children }) {
     showToast('Event synchronized to device calendar', 'event-available');
   };
 
-  // Lookbook helpers
-  const toggleSaveLook = (lookId) => {
-    setSavedLookIds((prev) => {
-      const exists = prev.includes(lookId);
-      showToast(exists ? 'Removed from saved looks' : 'Saved to your lookbook', exists ? 'bookmark-border' : 'bookmark');
-      return exists ? prev.filter((id) => id !== lookId) : [...prev, lookId];
-    });
+  // Lookbook helpers (persisted to Firestore users/{uid}.savedLookIds)
+  const toggleSaveLook = async (lookId) => {
+    const exists = savedLookIds.includes(lookId);
+    const nextIds = exists
+      ? savedLookIds.filter((id) => id !== lookId)
+      : [...savedLookIds, lookId];
+
+    setSavedLookIds(nextIds);
+    showToast(
+      exists ? 'Removed from saved looks' : 'Saved to your lookbook',
+      exists ? 'bookmark-border' : 'bookmark'
+    );
+
+    if (authUser) {
+      try {
+        await updatePatronSavedLooksDoc(authUser.uid, nextIds);
+      } catch (err) {
+        // Optimistic state stays responsive if offline
+      }
+    }
   };
 
   // Notifications helpers

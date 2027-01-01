@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -7,21 +7,88 @@ import {
   TouchableOpacity,
   Image,
   ImageBackground,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
 import { LOOKBOOK_ITEMS, MOBILE_BARBERS } from '../data/mobileData';
 import { GoldButton, ScreenSubHeader } from '../components/ObsidianUI';
+import {
+  submitVerifiedBarberReview,
+  subscribeBarberReviews,
+} from '../services/engagementService';
 import { useMobile } from '../context/MobileContext';
 
 export default function BarberDetailScreen({ barberId }) {
-  const { goBack, quickBookBarber, navigateTo, barbers, lookbookItems, showToast } =
-    useMobile();
+  const {
+    goBack,
+    quickBookBarber,
+    navigateTo,
+    barbers,
+    lookbookItems,
+    appointments,
+    authUser,
+    userProfile,
+    showToast,
+  } = useMobile();
 
   const barber =
     barbers.find((b) => b.id === barberId) || barbers[0] || MOBILE_BARBERS[0];
   const portfolioCuts = lookbookItems.filter((c) => c.barberId === barber.id);
   const firstName = barber.name.split(' ')[0];
+
+  const [liveReviews, setLiveReviews] = useState([]);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeBarberReviews(
+      barber.id,
+      (items) => setLiveReviews(items),
+      () => {}
+    );
+    return () => unsub();
+  }, [barber.id]);
+
+  const displayedReviews =
+    liveReviews.length > 0 ? liveReviews : barber.reviews || [];
+
+  // Eligible completed visit with this barber for verified review rules
+  const eligibleVisit = (appointments?.past || []).find(
+    (a) =>
+      a.barberId === barber.id &&
+      a.rawStatus === 'completed' &&
+      !liveReviews.some((r) => r.appointmentId === a.id)
+  );
+
+  const handleSubmitReview = async () => {
+    if (!authUser || !eligibleVisit) return;
+    if (!reviewComment.trim()) {
+      showToast('Please write a brief note about your cut', 'error-outline');
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      await submitVerifiedBarberReview({
+        barberId: barber.id,
+        appointmentId: eligibleVisit.id,
+        userId: authUser.uid,
+        authorDisplayName: userProfile.name,
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      setReviewModalOpen(false);
+      setReviewComment('');
+      showToast('Verified review published to studio', 'verified');
+    } catch (err) {
+      showToast(err?.message || 'Unable to publish review', 'error-outline');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   return (
     <View style={styles.wrapper}>
@@ -206,11 +273,17 @@ export default function BarberDetailScreen({ barberId }) {
         <View style={styles.sectionBlock}>
           <View style={styles.sectionHeadRow}>
             <Text style={styles.sectionTitle}>Verified Patron Reviews</Text>
-            <Text style={styles.tapHint}>{barber.rating} AVG</Text>
+            {eligibleVisit ? (
+              <TouchableOpacity onPress={() => setReviewModalOpen(true)}>
+                <Text style={styles.viewAllLink}>+ Write Review</Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={styles.tapHint}>{barber.rating} AVG</Text>
+            )}
           </View>
 
           <View style={{ gap: 10 }}>
-            {barber.reviews.map((rev) => (
+            {displayedReviews.map((rev) => (
               <View key={rev.id} style={styles.reviewCard}>
                 <View style={styles.reviewTop}>
                   <View style={styles.reviewerRow}>
@@ -255,6 +328,62 @@ export default function BarberDetailScreen({ barberId }) {
           style={styles.footerBtn}
         />
       </View>
+
+      {/* Verified Review Modal */}
+      <Modal
+        visible={reviewModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReviewModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.cardKicker}>VERIFIED VISIT REVIEW</Text>
+            <Text style={styles.sectionTitle}>Rate {barber.name}</Text>
+
+            <View style={styles.starsRow}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <TouchableOpacity
+                  key={star}
+                  onPress={() => setReviewRating(star)}
+                  activeOpacity={0.8}
+                >
+                  <MaterialIcons
+                    name={star <= reviewRating ? 'star' : 'star-border'}
+                    size={30}
+                    color={COLORS.primary}
+                  />
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput
+              style={styles.reviewInput}
+              multiline
+              numberOfLines={3}
+              value={reviewComment}
+              onChangeText={setReviewComment}
+              placeholder="Share your experience with the cut & finish..."
+              placeholderTextColor={COLORS.outline}
+            />
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setReviewModalOpen(false)}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <GoldButton
+                label={submittingReview ? 'Publishing...' : 'Publish'}
+                disabled={submittingReview}
+                onPress={handleSubmitReview}
+                style={{ flex: 1, height: 46 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -560,5 +689,46 @@ const styles = StyleSheet.create({
   footerBtn: {
     height: 46,
     paddingHorizontal: 22,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: COLORS.overlayDark,
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: COLORS.surfaceContainer,
+    borderRadius: RADIUS.lg,
+    padding: 18,
+    gap: 14,
+  },
+  starsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  reviewInput: {
+    minHeight: 88,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceContainerLowest,
+    padding: 12,
+    color: COLORS.onSurface,
+    fontSize: 13,
+    textAlignVertical: 'top',
+    borderWidth: 1,
+    borderColor: '#2e2d2d',
+  },
+  modalCancelBtn: {
+    height: 46,
+    paddingHorizontal: 18,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCancelText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.onSurfaceVariant,
   },
 });
