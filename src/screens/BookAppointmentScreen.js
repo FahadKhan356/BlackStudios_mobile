@@ -54,6 +54,9 @@ export default function BookAppointmentScreen() {
     setBarberNotes,
     userProfile,
     confirmBooking,
+    catalogLoading,
+    catalogError,
+    refreshCatalog,
     services,
     barbers,
     showToast,
@@ -75,19 +78,62 @@ export default function BookAppointmentScreen() {
       <View
         style={[
           styles.container,
-          { alignItems: 'center', justifyContent: 'center', padding: 24 },
+          { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
         ]}
       >
-        <ActivityIndicator color={COLORS.primary} size="large" />
-        <Text
-          style={{
-            color: COLORS.onSurfaceVariant,
-            marginTop: 12,
-            fontSize: 13,
-          }}
-        >
-          Loading live studio schedule...
-        </Text>
+        {catalogLoading ? (
+          <>
+            <ActivityIndicator color={COLORS.primary} size="large" />
+            <Text
+              style={{
+                color: COLORS.onSurfaceVariant,
+                fontSize: 13,
+              }}
+            >
+              Loading live studio schedule...
+            </Text>
+          </>
+        ) : (
+          <>
+            <MaterialIcons
+              name="cloud-off"
+              size={38}
+              color={COLORS.primary}
+            />
+            <Text
+              style={{
+                color: COLORS.onSurface,
+                fontSize: 16,
+                fontWeight: '600',
+              }}
+            >
+              Unable to Load Studio Schedule
+            </Text>
+            <Text
+              style={{
+                color: COLORS.onSurfaceVariant,
+                fontSize: 12,
+                textAlign: 'center',
+                maxWidth: 280,
+              }}
+            >
+              {catalogError ||
+                'Check your internet connection and tap Retry to sync live barbers and slots.'}
+            </Text>
+            <TouchableOpacity
+              style={[styles.confirmBtn, { paddingHorizontal: 24 }]}
+              onPress={refreshCatalog}
+              activeOpacity={0.85}
+            >
+              <MaterialIcons
+                name="refresh"
+                size={18}
+                color={COLORS.onPrimaryFixed}
+              />
+              <Text style={styles.confirmBtnText}>Retry Live Sync</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </View>
     );
   }

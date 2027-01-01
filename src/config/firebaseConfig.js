@@ -1,13 +1,11 @@
+import { Platform } from 'react-native';
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 
 /**
  * BlackLine Studios Mobile — Firebase Modular SDK Configuration
  * Project: blackline-studios-mob-sa-6c16e (Spark Plan, Standard Firestore)
- *
- * Uses EXPO_PUBLIC_FIREBASE_* environment variables when present, falling back
- * to the public client Firebase Web SDK config registered for this Expo app.
  */
 export const firebaseConfig = {
   apiKey:
@@ -39,8 +37,23 @@ export const FIREBASE_PROJECT_META = {
   plan: 'SPARK_FREE',
 };
 
-export const firebaseApp =
-  getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const isNewApp = getApps().length === 0;
+export const firebaseApp = isNewApp ? initializeApp(firebaseConfig) : getApp();
 
-export const db = getFirestore(firebaseApp);
+// React Native's XHR/Fetch networking requires long-polling auto-detect to avoid
+// WebChannel stream stalls on iOS/Android Expo Go & Simulators.
+function initFirestoreInstance() {
+  if (Platform.OS === 'web') {
+    return getFirestore(firebaseApp);
+  }
+  try {
+    return initializeFirestore(firebaseApp, {
+      experimentalAutoDetectLongPolling: true,
+    });
+  } catch (err) {
+    return getFirestore(firebaseApp);
+  }
+}
+
+export const db = initFirestoreInstance();
 export const auth = getAuth(firebaseApp);

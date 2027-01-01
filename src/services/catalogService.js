@@ -5,7 +5,6 @@ import {
   getDocs,
   orderBy,
   query,
-  where,
 } from 'firebase/firestore';
 import { db } from '../config/firebaseConfig';
 import { COLLECTIONS, DEFAULT_STUDIO_ID } from '../db/firestoreSchema';
@@ -108,51 +107,77 @@ function normalizeRewardDoc(id, data) {
 
 /**
  * Fetches all 5 live catalog collections from Cloud Firestore in parallel.
+ * Uses automatic single-field sortOrder queries + client isActive filter
+ * and Promise.allSettled so one collection never blocks the entire studio catalog.
  */
 export async function fetchStudioCatalog() {
-  const [studioSnap, servicesSnap, barbersSnap, lookbookSnap, rewardsSnap] =
-    await Promise.all([
+  const [studioRes, servicesRes, barbersRes, lookbookRes, rewardsRes] =
+    await Promise.allSettled([
       getDoc(doc(db, COLLECTIONS.STUDIOS, DEFAULT_STUDIO_ID)),
       getDocs(
-        query(
-          collection(db, COLLECTIONS.SERVICES),
-          where('isActive', '==', true),
-          orderBy('sortOrder', 'asc')
-        )
+        query(collection(db, COLLECTIONS.SERVICES), orderBy('sortOrder', 'asc'))
       ),
       getDocs(
-        query(
-          collection(db, COLLECTIONS.BARBERS),
-          where('isActive', '==', true),
-          orderBy('sortOrder', 'asc')
-        )
+        query(collection(db, COLLECTIONS.BARBERS), orderBy('sortOrder', 'asc'))
       ),
       getDocs(
-        query(
-          collection(db, COLLECTIONS.LOOKBOOK),
-          orderBy('sortOrder', 'asc')
-        )
+        query(collection(db, COLLECTIONS.LOOKBOOK), orderBy('sortOrder', 'asc'))
       ),
       getDocs(
         query(
           collection(db, COLLECTIONS.LOYALTY_REWARDS),
-          where('isActive', '==', true),
           orderBy('sortOrder', 'asc')
         )
       ),
     ]);
 
-  const studio = studioSnap.exists()
-    ? { id: studioSnap.id, ...studioSnap.data() }
-    : null;
+  const firstRejection = [
+    studioRes,
+    servicesRes,
+    barbersRes,
+    lookbookRes,
+    rewardsRes,
+  ].find((r) => r.status === 'rejected');
 
-  return {
-    studio,
-    services: servicesSnap.docs.map((d) => normalizeServiceDoc(d.id, d.data())),
-    barbers: barbersSnap.docs.map((d) => normalizeBarberDoc(d.id, d.data())),
-    lookbook: lookbookSnap.docs.map((d) => normalizeLookbookDoc(d.id, d.data())),
-    loyaltyRewards: rewardsSnap.docs.map((d) =>
-      normalizeRewardDoc(d.id, d.data())
-    ),
-  };
+  const studio =
+    studioRes.status === 'fulfilled' && studioRes.value.exists()
+      ? { id: studioRes.value.id, ...studioRes.value.data() }
+      : null;
+
+  const services =
+    servicesRes.status === 'fulfilled'
+      ? servicesRes.value.docs
+          .map((d) => normalizeServiceDoc(d.id, d.data()))
+          .filter((s) => s.isActive)
+      : [];
+
+  const barbers =
+    barbersRes.status === 'fulfilled'
+      ? barbersRes.value.docs
+          .map((d) => normalizeBarberDoc(d.id, d.data()))
+          .filter((b) => b.isActive)
+      : [];
+
+  const lookbook =
+    lookbookRes.status === 'fulfilled'
+      ? lookbookRes.value.docs.map((d) => normalizeLookbookDoc(d.id, d.data()))
+      : [];
+
+  const loyaltyRewards =
+    rewardsRes.status === 'fulfilled'
+      ? rewardsRes.value.docs
+          .map((d) => normalizeRewardDoc(d.id, d.data()))
+          .filter((r) => r.isActive)
+      : [];
+
+  if (
+    !studio &&
+    services.length === 0 &&
+    barbers.length === 0 &&
+    firstRejection
+  ) {
+    throw firstRejection.reason;
+  }
+
+  return { studio, services, barbers, lookbook, loyaltyRewards };
 }
