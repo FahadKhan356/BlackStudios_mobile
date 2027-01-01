@@ -43,12 +43,16 @@ export default function LoyaltyScreen() {
     goBack,
     userProfile,
     loyaltyPoints,
+    loyaltyLedger,
     loyaltyRewards,
     redeemedRewardIds,
     redeemReward,
     setQrPassModalOpen,
     showToast,
   } = useMobile();
+
+  const memberCode = userProfile.memberCode || '#BLS-8492';
+  const referralCode = userProfile.referralCode || 'MARCUS-VIP25';
 
   const progressRatio = Math.min(1, loyaltyPoints / TIER_GOAL);
   const pointsRemaining = Math.max(0, TIER_GOAL - loyaltyPoints);
@@ -86,7 +90,7 @@ export default function LoyaltyScreen() {
               />
               <Text style={styles.tierBadgeText}>{userProfile.tier}</Text>
             </View>
-            <Text style={styles.memberId}>#BLS-8492</Text>
+            <Text style={styles.memberId}>{memberCode}</Text>
           </View>
 
           <View style={styles.pointsRow}>
@@ -236,7 +240,7 @@ export default function LoyaltyScreen() {
 
           <View style={styles.codeRow}>
             <View style={styles.codeBox}>
-              <Text style={styles.codeValue}>MARCUS-VIP25</Text>
+              <Text style={styles.codeValue}>{referralCode}</Text>
             </View>
             <TouchableOpacity
               style={styles.shareCodeBtn}
@@ -252,6 +256,40 @@ export default function LoyaltyScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Immutable Points Ledger (Live from Firestore users/{uid}/loyaltyLedger) */}
+        {loyaltyLedger.length > 0 && (
+          <View style={styles.sectionBlock}>
+            <Text style={styles.sectionTitle}>Points Activity Ledger</Text>
+            <View style={{ gap: 8 }}>
+              {loyaltyLedger.map((entry) => (
+                <View key={entry.id} style={styles.ledgerRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rewardTitle}>
+                      {entry.description || entry.type}
+                    </Text>
+                    <Text style={styles.rewardSub}>
+                      Balance after: {entry.balanceAfter} pts
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.ledgerDelta,
+                      entry.pointsDelta >= 0
+                        ? { color: COLORS.emeraldText }
+                        : { color: COLORS.primary },
+                    ]}
+                  >
+                    {entry.pointsDelta >= 0
+                      ? `+${entry.pointsDelta}`
+                      : entry.pointsDelta}{' '}
+                    PTS
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -567,5 +605,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.onPrimaryFixed,
+  },
+  ledgerRow: {
+    backgroundColor: COLORS.surfaceContainerLow,
+    borderRadius: RADIUS.md,
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  ledgerDelta: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

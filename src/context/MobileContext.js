@@ -26,6 +26,13 @@ import {
   updatePatronSavedLooksDoc,
 } from '../services/userService';
 import {
+  markAllUserNotificationsReadDocs,
+  markUserNotificationReadDoc,
+  subscribeUserLoyaltyLedger,
+  subscribeUserNotifications,
+  subscribeUserRedeemedRewards,
+} from '../services/engagementService';
+import {
   ensurePatronProfile,
   loginAsVipGuest,
   loginPatronWithEmail,
@@ -118,9 +125,10 @@ export function MobileProvider({ children }) {
   // Notifications
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
-  // Loyalty rewards
+  // Loyalty rewards & ledger
   const [loyaltyPoints, setLoyaltyPoints] = useState(840);
   const [redeemedRewardIds, setRedeemedRewardIds] = useState([]);
+  const [loyaltyLedger, setLoyaltyLedger] = useState([]);
 
   // Global UI overlays
   const [toast, setToast] = useState(null);
@@ -233,6 +241,46 @@ export function MobileProvider({ children }) {
       () => {}
     );
     return () => unsub();
+  }, [authUser]);
+
+  // Subscribe to live notifications, redeemedRewards, and loyaltyLedger when signed in
+  useEffect(() => {
+    if (!authUser) {
+      setNotifications(INITIAL_NOTIFICATIONS);
+      setRedeemedRewardIds([]);
+      setLoyaltyLedger([]);
+      return () => {};
+    }
+
+    const unsubNotifs = subscribeUserNotifications(
+      authUser.uid,
+      (liveNotifs) => {
+        if (liveNotifs.length > 0) {
+          setNotifications(liveNotifs);
+        }
+      },
+      () => {}
+    );
+
+    const unsubRedeemed = subscribeUserRedeemedRewards(
+      authUser.uid,
+      (items) => {
+        setRedeemedRewardIds(items.map((r) => r.rewardId || r.id));
+      },
+      () => {}
+    );
+
+    const unsubLedger = subscribeUserLoyaltyLedger(
+      authUser.uid,
+      (entries) => setLoyaltyLedger(entries),
+      () => {}
+    );
+
+    return () => {
+      unsubNotifs();
+      unsubRedeemed();
+      unsubLedger();
+    };
   }, [authUser]);
 
   // Subscribe to live slotLocks for selected barber + date when signed in
@@ -544,17 +592,34 @@ export function MobileProvider({ children }) {
     }
   };
 
-  // Notifications helpers
+  // Notifications helpers (persisted read: true to Firestore)
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const markNotificationRead = (id) => {
+  const markNotificationRead = async (id) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
+    if (authUser && id && !String(id).startsWith('n')) {
+      try {
+        await markUserNotificationReadDoc(authUser.uid, id);
+      } catch (err) {
+        // Non-blocking fallback
+      }
+    }
   };
 
-  const markAllNotificationsRead = () => {
+  const markAllNotificationsRead = async () => {
+    const unreadLiveIds = notifications
+      .filter((n) => !n.read && !String(n.id).startsWith('n'))
+      .map((n) => n.id);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (authUser && unreadLiveIds.length > 0) {
+      try {
+        await markAllUserNotificationsReadDocs(authUser.uid, unreadLiveIds);
+      } catch (err) {
+        // Non-blocking fallback
+      }
+    }
     showToast('All studio notifications marked read');
   };
 
@@ -673,6 +738,7 @@ export function MobileProvider({ children }) {
         markNotificationRead,
         markAllNotificationsRead,
         loyaltyPoints,
+        loyaltyLedger,
         redeemedRewardIds,
         redeemReward,
         toast,
