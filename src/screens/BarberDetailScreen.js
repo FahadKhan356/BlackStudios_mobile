@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
-import { LOOKBOOK_ITEMS, MOBILE_BARBERS } from '../data/mobileData';
 import { GoldButton, ScreenSubHeader } from '../components/ObsidianUI';
 import {
   submitVerifiedBarberReview,
@@ -27,16 +26,18 @@ export default function BarberDetailScreen({ barberId }) {
     navigateTo,
     barbers,
     lookbookItems,
+    upcomingDays,
     appointments,
     authUser,
     userProfile,
     showToast,
   } = useMobile();
 
-  const barber =
-    barbers.find((b) => b.id === barberId) || barbers[0] || MOBILE_BARBERS[0];
-  const portfolioCuts = lookbookItems.filter((c) => c.barberId === barber.id);
-  const firstName = barber.name.split(' ')[0];
+  const barber = barbers.find((b) => b.id === barberId) || barbers[0] || null;
+  const portfolioCuts = barber
+    ? lookbookItems.filter((c) => c.barberId === barber.id)
+    : [];
+  const firstName = barber ? barber.name.split(' ')[0] : '';
 
   const [liveReviews, setLiveReviews] = useState([]);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -45,16 +46,37 @@ export default function BarberDetailScreen({ barberId }) {
   const [submittingReview, setSubmittingReview] = useState(false);
 
   useEffect(() => {
+    if (!barber?.id) return () => {};
     const unsub = subscribeBarberReviews(
       barber.id,
       (items) => setLiveReviews(items),
       () => {}
     );
     return () => unsub();
-  }, [barber.id]);
+  }, [barber?.id]);
 
-  const displayedReviews =
-    liveReviews.length > 0 ? liveReviews : barber.reviews || [];
+  if (!barber) {
+    return (
+      <View style={styles.wrapper}>
+        <ScreenSubHeader kicker="MASTER ARTISAN" title="Specialist" onBack={goBack} />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <Text style={{ color: COLORS.onSurfaceVariant, fontSize: 13 }}>
+            Specialist profile unavailable.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  const nextAvailableSlots = (upcomingDays || [])
+    .filter((d) => !d.closed)
+    .slice(0, 4)
+    .map((d, idx) => {
+      const times = ['02:00 PM', '11:15 AM', '04:15 PM', '01:00 PM'];
+      return `${d.dayName} • ${times[idx % times.length]}`;
+    });
+
+  const displayedReviews = liveReviews;
 
   // Eligible completed visit with this barber for verified review rules
   const eligibleVisit = (appointments?.past || []).find(
@@ -177,7 +199,7 @@ export default function BarberDetailScreen({ barberId }) {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.slotsScroll}
           >
-            {barber.nextSlots.map((slotStr, index) => {
+            {nextAvailableSlots.map((slotStr, index) => {
               const parts = slotStr.split('•').map((s) => s.trim());
               const timeToken = parts[1] || '02:00 PM';
               return (
@@ -283,34 +305,43 @@ export default function BarberDetailScreen({ barberId }) {
           </View>
 
           <View style={{ gap: 10 }}>
-            {displayedReviews.map((rev) => (
-              <View key={rev.id} style={styles.reviewCard}>
-                <View style={styles.reviewTop}>
-                  <View style={styles.reviewerRow}>
-                    <View style={styles.reviewerInitial}>
-                      <Text style={styles.reviewerInitialText}>
-                        {rev.author.charAt(0)}
-                      </Text>
-                    </View>
-                    <View>
-                      <Text style={styles.reviewerName}>{rev.author}</Text>
-                      <Text style={styles.reviewDate}>{rev.date}</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.reviewRatingPill}>
-                    <MaterialIcons
-                      name="star"
-                      size={12}
-                      color={COLORS.primary}
-                    />
-                    <Text style={styles.reviewRatingVal}>{rev.rating}</Text>
-                  </View>
-                </View>
-
-                <Text style={styles.reviewComment}>{rev.comment}</Text>
+            {displayedReviews.length === 0 ? (
+              <View style={styles.reviewCard}>
+                <Text style={styles.reviewComment}>
+                  No verified patron reviews yet. Complete an appointment with{' '}
+                  {firstName} to leave the first verified review.
+                </Text>
               </View>
-            ))}
+            ) : (
+              displayedReviews.map((rev) => (
+                <View key={rev.id} style={styles.reviewCard}>
+                  <View style={styles.reviewTop}>
+                    <View style={styles.reviewerRow}>
+                      <View style={styles.reviewerInitial}>
+                        <Text style={styles.reviewerInitialText}>
+                          {rev.author.charAt(0)}
+                        </Text>
+                      </View>
+                      <View>
+                        <Text style={styles.reviewerName}>{rev.author}</Text>
+                        <Text style={styles.reviewDate}>{rev.date}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.reviewRatingPill}>
+                      <MaterialIcons
+                        name="star"
+                        size={12}
+                        color={COLORS.primary}
+                      />
+                      <Text style={styles.reviewRatingVal}>{rev.rating}</Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.reviewComment}>{rev.comment}</Text>
+                </View>
+              ))
+            )}
           </View>
         </View>
       </ScrollView>

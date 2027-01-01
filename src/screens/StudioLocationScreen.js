@@ -10,35 +10,35 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
-import {
-  LOUNGE_MENU,
-  MOBILE_ASSETS,
-  STUDIO_HOURS,
-} from '../data/mobileData';
+import { MOBILE_ASSETS } from '../data/mobileData';
 import { GoldButton, ScreenSubHeader } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
 export default function StudioLocationScreen() {
   const { goBack, setActiveTab, studioInfo, showToast } = useMobile();
-  const loungeItems =
-    studioInfo?.loungeMenu?.length > 0 ? studioInfo.loungeMenu : LOUNGE_MENU;
-  const hoursList =
-    studioInfo?.weeklyHours?.length > 0 ? studioInfo.weeklyHours : STUDIO_HOURS;
+  const loungeItems = studioInfo?.loungeMenu || [];
+  const hoursList = studioInfo?.weeklyHours || [];
+  const studioName = studioInfo?.name || 'BlackLine Studios Flagship';
+  const fullAddress = studioInfo
+    ? `${studioInfo.address} • ${studioInfo.city}, ${studioInfo.state} ${studioInfo.zip}`
+    : '1214 Babcock Rd, Studio 4B • San Antonio, TX 78201';
+  const studioPhone = studioInfo?.phone || '(210) 555-0198';
+  const phoneDigits = studioPhone.replace(/[^0-9]/g, '');
 
   const openMaps = () => {
     Linking.openURL(
-      'https://maps.google.com/?q=1214+Babcock+Rd+San+Antonio+TX+78201'
-    ).catch(() => showToast('Opening 1214 Babcock Rd in Maps', 'near-me'));
+      `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`
+    ).catch(() => showToast('Opening directions in Maps', 'near-me'));
   };
 
   const callStudio = () => {
-    Linking.openURL('tel:2105550198').catch(() =>
-      showToast('Dialing BlackLine Flagship (210) 555-0198', 'call')
+    Linking.openURL(`tel:${phoneDigits}`).catch(() =>
+      showToast(`Dialing ${studioPhone}`, 'call')
     );
   };
 
   const smsConcierge = () => {
-    Linking.openURL('sms:2105550198').catch(() =>
+    Linking.openURL(`sms:${phoneDigits}`).catch(() =>
       showToast('Opening SMS to BlackLine Concierge Desk', 'sms')
     );
   };
@@ -85,10 +85,8 @@ export default function StudioLocationScreen() {
           </TouchableOpacity>
 
           <View style={styles.addressBlock}>
-            <Text style={styles.studioName}>BlackLine Studios Flagship</Text>
-            <Text style={styles.studioAddr}>
-              1214 Babcock Rd, Studio 4B • San Antonio, TX 78201
-            </Text>
+            <Text style={styles.studioName}>{studioName}</Text>
+            <Text style={styles.studioAddr}>{fullAddress}</Text>
           </View>
 
           {/* Action Trio */}

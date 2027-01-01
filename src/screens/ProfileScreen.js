@@ -52,9 +52,12 @@ export default function ProfileScreen() {
                 />
                 <Text style={styles.tierPillText}>{userProfile.tier}</Text>
               </View>
-              <Text style={styles.memberName}>{userProfile.name}</Text>
+              <Text style={styles.memberName}>
+                {userProfile.name || 'BlackLine Patron'}
+              </Text>
               <Text style={styles.memberPhone}>
-                {userProfile.phone} • Member since {userProfile.memberSince}
+                {userProfile.phone || userProfile.email || 'VIP Account'} •
+                Member since {userProfile.memberSince}
               </Text>
             </View>
           </View>
@@ -108,7 +111,11 @@ export default function ProfileScreen() {
           </View>
           <Text style={styles.editFormulaLink}>EDIT</Text>
         </View>
-        <Text style={styles.formulaBody}>{barberFormula.notes}</Text>
+        <Text style={styles.formulaBody}>
+          {barberFormula.notes
+            ? barberFormula.notes
+            : `${barberFormula.guardSize} • ${barberFormula.fadeType} • ${barberFormula.topStyle}. Tap EDIT to customize your personal cut blueprint.`}
+        </Text>
       </TouchableOpacity>
 
       {/* Studio Hub Navigation Menu */}

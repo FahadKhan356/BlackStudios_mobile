@@ -11,11 +11,6 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
-import {
-  ALL_MOBILE_SERVICES,
-  LOOKBOOK_ITEMS,
-  MOBILE_BARBERS,
-} from '../data/mobileData';
 import { GoldButton, ScreenSubHeader } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 

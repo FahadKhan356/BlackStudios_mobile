@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
-import { ALL_MOBILE_SERVICES, MOBILE_BARBERS } from '../data/mobileData';
 import { GoldButton, ScreenSubHeader } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
@@ -25,10 +24,20 @@ export default function ServiceDetailScreen({ serviceId }) {
     barbers,
   } = useMobile();
 
-  const service =
-    services.find((s) => s.id === serviceId) ||
-    services[2] ||
-    ALL_MOBILE_SERVICES[2];
+  const service = services.find((s) => s.id === serviceId) || services[0] || null;
+
+  if (!service) {
+    return (
+      <View style={styles.wrapper}>
+        <ScreenSubHeader kicker="RITUAL DETAILS" title="Service" onBack={goBack} />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <Text style={{ color: COLORS.onSurfaceVariant, fontSize: 13 }}>
+            Service details unavailable.
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   const isSelected = selectedServiceIds.includes(service.id);
   const addOns = (service.recommendedAddOns || [])

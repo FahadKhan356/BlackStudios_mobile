@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
-import { LOYALTY_REWARDS } from '../data/mobileData';
 import { ScreenSubHeader } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
@@ -51,17 +50,18 @@ export default function LoyaltyScreen() {
     showToast,
   } = useMobile();
 
-  const memberCode = userProfile.memberCode || '#BLS-8492';
-  const referralCode = userProfile.referralCode || 'MARCUS-VIP25';
+  const memberCode = userProfile.memberCode || 'VIP MEMBER';
+  const referralCode = userProfile.referralCode || 'BLACKLINE-VIP';
 
   const progressRatio = Math.min(1, loyaltyPoints / TIER_GOAL);
   const pointsRemaining = Math.max(0, TIER_GOAL - loyaltyPoints);
 
   const handleShareReferral = () => {
     Share.share({
-      message:
-        'Join me at BlackLine Studios (1214 Babcock Rd, San Antonio). Use code MARCUS-VIP25 for $15 off your first signature cut.',
-    }).catch(() => showToast('Referral code MARCUS-VIP25 copied', 'content-copy'));
+      message: `Join me at BlackLine Studios (1214 Babcock Rd, San Antonio). Use my VIP referral code ${referralCode} on your first studio visit.`,
+    }).catch(() =>
+      showToast(`Referral code ${referralCode} copied`, 'content-copy')
+    );
   };
 
   return (
