@@ -56,13 +56,13 @@ export async function ensurePatronProfile(firebaseUser, overrides = {}) {
   const baseName =
     overrides.name ||
     firebaseUser.displayName ||
-    (firebaseUser.isAnonymous ? 'Marcus Johnson' : 'BlackLine Patron');
+    (firebaseUser.isAnonymous ? 'VIP Guest' : 'BlackLine Patron');
 
   const docData = createPatronUserDoc({
     uid: firebaseUser.uid,
     name: baseName,
     email: firebaseUser.email || overrides.email || '',
-    phone: overrides.phone || (firebaseUser.isAnonymous ? '(210) 555-8291' : ''),
+    phone: overrides.phone || '',
     createdAt: serverTimestamp(),
   });
 
@@ -105,8 +105,8 @@ export async function loginPatronWithEmail({ email, password }) {
 export async function loginAsVipGuest() {
   const cred = await signInAnonymously(auth);
   const profile = await ensurePatronProfile(cred.user, {
-    name: 'Marcus Johnson',
-    phone: '(210) 555-8291',
+    name: 'VIP Guest',
+    phone: '',
   });
   return { user: cred.user, profile };
 }

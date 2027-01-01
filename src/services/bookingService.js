@@ -205,7 +205,7 @@ function normalizeAppointmentDoc(id, data, index) {
 
   return {
     id,
-    refCode: data.refCode || '#BLS-8492',
+    refCode: data.refCode || '',
     timingBadge: dateLabel,
     timingIcon: index === 0 ? 'schedule' : 'calendar-today',
     isPrimaryTiming: index === 0,
@@ -216,11 +216,11 @@ function normalizeAppointmentDoc(id, data, index) {
         ? 'Fulfilled'
         : 'Cancelled',
     rawStatus: data.status,
-    barberRole: data.barberRole || 'Master Barber',
-    barberName: data.barberName || 'Mateo Cruz',
-    barberId: data.barberId || 'mateo',
+    barberRole: data.barberRole || '',
+    barberName: data.barberName || '',
+    barberId: data.barberId || '',
     avatar: data.barberAvatarUrl || '',
-    serviceTitle: data.serviceTitle || 'Studio Appointment',
+    serviceTitle: data.serviceTitle || '',
     dateKey: data.dateKey,
     timeSlot: data.timeSlot,
     timeSlotLabel: timeLabel,
@@ -231,16 +231,17 @@ function normalizeAppointmentDoc(id, data, index) {
       data.status === 'cancelled'
         ? `Cancelled • ${dateLabel}`
         : `${dateLabel} • Completed`,
-    durationText: `${data.totalDurationMinutes || 45} min appointment window`,
+    durationText: `${data.totalDurationMinutes || 0} min appointment window`,
     locationTitle: '1214 Babcock Rd, Studio 4B',
     locationSub: 'San Antonio, TX • Flagship',
     price: priceDollars,
+    paymentMethod: data.paymentMethod || 'Pay in Studio',
     primaryCard: index === 0,
     calendarSynced: Boolean(data.calendarSynced),
     feeNote: data.cancellationFeeWaived !== false ? 'Fee Waived' : 'Policy Applied',
     policyNote:
       data.cancelReason ||
-      'Canceled more than 2 hours in advance in compliance with studio terms.',
+      'Canceled in compliance with studio cancellation policy.',
   };
 }
 
