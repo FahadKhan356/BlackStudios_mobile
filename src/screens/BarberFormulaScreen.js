@@ -60,23 +60,32 @@ export default function BarberFormulaScreen() {
   const [name, setName] = useState(userProfile.name);
   const [phone, setPhone] = useState(userProfile.phone);
   const [email, setEmail] = useState(userProfile.email);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = () => {
-    updateBarberFormula({
-      fadeType,
-      guardSize,
-      topStyle,
-      beardStyle,
-      notes,
-    });
-    updateUserProfile({
-      name: name.trim() || userProfile.name,
-      phone: phone.trim() || userProfile.phone,
-      email: email.trim() || userProfile.email,
-      beveragePref,
-    });
-    showToast('Barber formula & VIP profile synced to studio', 'verified');
-    goBack();
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await Promise.all([
+        updateBarberFormula({
+          fadeType,
+          guardSize,
+          topStyle,
+          beardStyle,
+          notes,
+        }),
+        updateUserProfile({
+          name: name.trim() || userProfile.name,
+          phone: phone.trim(),
+          email: email.trim(),
+          beveragePref,
+        }),
+      ]);
+      showToast('Barber formula & VIP profile synced to studio', 'verified');
+      goBack();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const renderPillSelector = (label, options, value, onSelect) => (
@@ -229,9 +238,10 @@ export default function BarberFormulaScreen() {
       {/* Sticky Save Footer */}
       <View style={styles.stickyFooter}>
         <GoldButton
-          label="Save Blueprint to Studio"
+          label={saving ? 'Syncing to Cloud...' : 'Save Blueprint to Studio'}
           icon="verified"
           iconPosition="left"
+          disabled={saving}
           onPress={handleSave}
         />
       </View>

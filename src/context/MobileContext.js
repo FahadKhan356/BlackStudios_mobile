@@ -20,6 +20,11 @@ import {
   subscribeUserAppointments,
 } from '../services/bookingService';
 import {
+  subscribeUserProfile,
+  updatePatronFormulaDoc,
+  updatePatronProfileDoc,
+} from '../services/userService';
+import {
   ensurePatronProfile,
   loginAsVipGuest,
   loginPatronWithEmail,
@@ -201,6 +206,17 @@ export function MobileProvider({ children }) {
   useEffect(() => {
     refreshCatalog();
   }, []);
+
+  // Subscribe to live users/{uid} profile document when signed in
+  useEffect(() => {
+    if (!authUser) return () => {};
+    const unsub = subscribeUserProfile(
+      authUser.uid,
+      (profileDoc) => applyFirestoreProfile(profileDoc),
+      () => {}
+    );
+    return () => unsub();
+  }, [authUser]);
 
   // Subscribe to real-time patron appointments when signed in
   useEffect(() => {
@@ -543,20 +559,41 @@ export function MobileProvider({ children }) {
     showToast(`Unlocked: ${reward.title}`, 'stars');
   };
 
-  // Profile & formula helpers
-  const updateUserProfile = (patch) => {
-    setUserProfile((prev) => {
-      const updated = { ...prev, ...patch };
-      if (patch.name) {
-        updated.firstName = patch.name.trim().split(' ')[0] || prev.firstName;
+  // Profile & formula helpers (persisted to Firestore users/{uid})
+  const updateUserProfile = async (patch) => {
+    const optimistic = { ...userProfile, ...patch };
+    if (patch.name) {
+      optimistic.firstName =
+        patch.name.trim().split(' ')[0] || userProfile.firstName;
+    }
+    setUserProfile(optimistic);
+
+    if (authUser) {
+      try {
+        await updatePatronProfileDoc(authUser.uid, userProfile, patch);
+      } catch (err) {
+        showToast(
+          err?.message || 'Could not sync profile update to cloud',
+          'error-outline'
+        );
       }
-      return updated;
-    });
+    }
   };
 
-  const updateBarberFormula = (patch) => {
+  const updateBarberFormula = async (patch) => {
     setBarberFormula((prev) => ({ ...prev, ...patch }));
-    if (patch.notes) setBarberNotes(patch.notes);
+    if (patch.notes !== undefined) setBarberNotes(patch.notes);
+
+    if (authUser) {
+      try {
+        await updatePatronFormulaDoc(authUser.uid, barberFormula, patch);
+      } catch (err) {
+        showToast(
+          err?.message || 'Could not sync barber formula to cloud',
+          'error-outline'
+        );
+      }
+    }
   };
 
   return (
