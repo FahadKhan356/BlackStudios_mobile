@@ -29,11 +29,14 @@ export default function HomeScreen() {
     setQrPassModalOpen,
     userProfile,
     loyaltyPoints,
+    appointments,
     barbers,
     services,
     lookbookItems,
     showToast,
   } = useMobile();
+
+  const nextUpcoming = appointments?.upcoming?.[0] || null;
 
   const signatureServices = services.filter((s) => s.isSignature);
   const homeServicesList =
@@ -173,7 +176,9 @@ export default function HomeScreen() {
               </View>
               <View style={styles.nextVisitTitles}>
                 <Text style={styles.nextVisitService} numberOfLines={1}>
-                  Classic Fade &amp; Beard Sculpt
+                  {nextUpcoming
+                    ? nextUpcoming.serviceTitle
+                    : 'No Upcoming Chair Reserved'}
                 </Text>
                 <View style={styles.nextVisitBarberRow}>
                   <MaterialIcons
@@ -182,13 +187,17 @@ export default function HomeScreen() {
                     color={COLORS.primary}
                   />
                   <Text style={styles.nextVisitBarberText}>
-                    Mateo Cruz (Master Barber)
+                    {nextUpcoming
+                      ? `${nextUpcoming.barberName} (${nextUpcoming.barberRole})`
+                      : 'Tap Book to claim your next chair'}
                   </Text>
                 </View>
               </View>
             </View>
             <View style={styles.confirmedBadge}>
-              <Text style={styles.confirmedBadgeText}>Confirmed</Text>
+              <Text style={styles.confirmedBadgeText}>
+                {nextUpcoming ? nextUpcoming.status : 'Open'}
+              </Text>
             </View>
           </View>
 
@@ -200,9 +209,13 @@ export default function HomeScreen() {
                 color={COLORS.primary}
               />
               <View style={{ marginLeft: 8 }}>
-                <Text style={styles.nextVisitDateTitle}>Tomorrow, Oct 14</Text>
+                <Text style={styles.nextVisitDateTitle}>
+                  {nextUpcoming ? nextUpcoming.timingBadge : 'Ready Anytime'}
+                </Text>
                 <Text style={styles.nextVisitDateSub}>
-                  11:00 AM • 50 mins
+                  {nextUpcoming
+                    ? nextUpcoming.dateTimeText
+                    : '1214 Babcock Rd • San Antonio'}
                 </Text>
               </View>
             </View>

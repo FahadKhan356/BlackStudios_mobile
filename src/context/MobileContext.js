@@ -12,8 +12,12 @@ import {
 import { fetchStudioCatalog } from '../services/catalogService';
 import {
   buildUpcomingDays,
+  cancelAppointmentTransaction,
   createAtomicBooking,
+  markAppointmentCalendarSynced,
+  rescheduleAppointmentTransaction,
   subscribeLockedSlots,
+  subscribeUserAppointments,
 } from '../services/bookingService';
 import {
   ensurePatronProfile,
@@ -197,6 +201,22 @@ export function MobileProvider({ children }) {
   useEffect(() => {
     refreshCatalog();
   }, []);
+
+  // Subscribe to real-time patron appointments when signed in
+  useEffect(() => {
+    if (!authUser) {
+      setAppointments(INITIAL_MOBILE_APPOINTMENTS);
+      return () => {};
+    }
+    const unsub = subscribeUserAppointments(
+      authUser.uid,
+      (liveGroups) => {
+        setAppointments(liveGroups);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [authUser]);
 
   // Subscribe to live slotLocks for selected barber + date when signed in
   useEffect(() => {
@@ -404,9 +424,24 @@ export function MobileProvider({ children }) {
     }
   };
 
-  const cancelUpcomingAppointment = (apptId) => {
+  const cancelUpcomingAppointment = async (apptId) => {
     const target = appointments.upcoming.find((a) => a.id === apptId);
     if (!target) return;
+
+    if (authUser && target.slotLockId) {
+      try {
+        await cancelAppointmentTransaction({
+          appointmentId: target.id,
+          slotLockId: target.slotLockId,
+        });
+        showToast('Appointment cancelled & chair slot released', 'event-busy');
+        return;
+      } catch (err) {
+        showToast(err?.message || 'Could not cancel appointment', 'error-outline');
+        return;
+      }
+    }
+
     const newCancelled = {
       id: `can-${Date.now()}`,
       dateText: 'Cancelled Just Now',
@@ -425,7 +460,31 @@ export function MobileProvider({ children }) {
     showToast('Appointment cancelled with full refund guarantee', 'event-busy');
   };
 
-  const rescheduleUpcomingAppointment = (apptId, newDateTimeText) => {
+  const rescheduleUpcomingAppointment = async (
+    apptId,
+    newDateTimeText,
+    newDateKey,
+    newTimeSlotLabel
+  ) => {
+    const target = appointments.upcoming.find((a) => a.id === apptId);
+    if (authUser && target && newDateKey && newTimeSlotLabel) {
+      try {
+        await rescheduleAppointmentTransaction({
+          appointment: target,
+          newDateKey,
+          newTimeSlotLabel,
+          userId: authUser.uid,
+        });
+        showToast(`Rescheduled to ${newDateTimeText}`, 'event-available');
+        return;
+      } catch (err) {
+        showToast(
+          err?.message || 'Unable to reschedule to that slot',
+          'error-outline'
+        );
+        return;
+      }
+    }
     setAppointments((prev) => ({
       ...prev,
       upcoming: prev.upcoming.map((a) =>
@@ -433,6 +492,17 @@ export function MobileProvider({ children }) {
       ),
     }));
     showToast(`Rescheduled to ${newDateTimeText}`);
+  };
+
+  const syncAppointmentCalendar = async (apptId) => {
+    if (authUser && apptId && !String(apptId).startsWith('up-')) {
+      try {
+        await markAppointmentCalendarSynced(apptId);
+      } catch (err) {
+        // Non-blocking fallback
+      }
+    }
+    showToast('Event synchronized to device calendar', 'event-available');
   };
 
   // Lookbook helpers
@@ -540,6 +610,7 @@ export function MobileProvider({ children }) {
         confirmBooking,
         cancelUpcomingAppointment,
         rescheduleUpcomingAppointment,
+        syncAppointmentCalendar,
         userProfile,
         updateUserProfile,
         barberFormula,

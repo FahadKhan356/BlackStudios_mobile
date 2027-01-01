@@ -22,12 +22,27 @@ const RESCHEDULE_OPTIONS = [
 export default function AppointmentsScreen() {
   const {
     appointments,
+    upcomingDays,
     cancelUpcomingAppointment,
     rescheduleUpcomingAppointment,
+    syncAppointmentCalendar,
     quickBookBarber,
     setActiveTab,
     showToast,
   } = useMobile();
+
+  const dynamicRescheduleSlots = (upcomingDays || [])
+    .filter((d) => !d.closed)
+    .slice(0, 4)
+    .map((d, idx) => {
+      const times = ['11:15 AM', '02:00 PM', '04:15 PM', '01:00 PM'];
+      const timeLabel = times[idx % times.length];
+      return {
+        label: `${d.fullLabel} • ${timeLabel}`,
+        dateKey: d.dateKey,
+        timeLabel,
+      };
+    });
 
   const [tabKey, setTabKey] = useState('upcoming'); // 'upcoming' | 'past' | 'cancelled'
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -98,7 +113,7 @@ export default function AppointmentsScreen() {
                   tabKey === 'past' && styles.tabCountTextActive,
                 ]}
               >
-                5
+                {appointments.past.length}
               </Text>
             </View>
           </TouchableOpacity>
@@ -277,17 +292,17 @@ export default function AppointmentsScreen() {
                   <TouchableOpacity
                     style={styles.calendarSyncBtn}
                     activeOpacity={0.8}
-                    onPress={() =>
-                      showToast('Event synchronized to device calendar')
-                    }
+                    onPress={() => syncAppointmentCalendar(item.id)}
                   >
                     <MaterialIcons
-                      name="event-available"
+                      name={item.calendarSynced ? 'check-circle' : 'event-available'}
                       size={18}
                       color={COLORS.primary}
                     />
                     <Text style={styles.calendarSyncBtnText}>
-                      Add to Apple / Google Calendar
+                      {item.calendarSynced
+                        ? 'Synced to Calendar'
+                        : 'Add to Apple / Google Calendar'}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -676,14 +691,19 @@ export default function AppointmentsScreen() {
             </Text>
 
             <View style={{ gap: 8 }}>
-              {RESCHEDULE_OPTIONS.map((slotStr) => (
+              {dynamicRescheduleSlots.map((opt) => (
                 <TouchableOpacity
-                  key={slotStr}
+                  key={opt.label}
                   style={styles.rescheduleOptionBtn}
                   onPress={() => {
                     const id = rescheduleTarget.id;
                     setRescheduleTarget(null);
-                    rescheduleUpcomingAppointment(id, slotStr);
+                    rescheduleUpcomingAppointment(
+                      id,
+                      opt.label,
+                      opt.dateKey,
+                      opt.timeLabel
+                    );
                   }}
                 >
                   <MaterialIcons
@@ -691,7 +711,7 @@ export default function AppointmentsScreen() {
                     size={18}
                     color={COLORS.primary}
                   />
-                  <Text style={styles.rescheduleOptionText}>{slotStr}</Text>
+                  <Text style={styles.rescheduleOptionText}>{opt.label}</Text>
                   <MaterialIcons
                     name="chevron-right"
                     size={18}

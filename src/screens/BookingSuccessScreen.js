@@ -27,6 +27,7 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
     userProfile,
     setActiveTab,
     setQrPassModalOpen,
+    syncAppointmentCalendar,
     showToast,
   } = useMobile();
 
@@ -68,10 +69,10 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
     activeBooking?.dateTimeText ||
     `${selectedDateObj.fullLabel}, 2024 • ${selectedTimeSlot}`;
 
-  const handleCalendarToggle = () => {
+  const handleCalendarToggle = async () => {
     if (!addedToCalendar) {
       setAddedToCalendar(true);
-      showToast('Reservation synced to Apple / Google Calendar', 'event-available');
+      await syncAppointmentCalendar(activeBooking?.id);
     } else {
       showToast('Already synced to your device calendar', 'check-circle');
     }
