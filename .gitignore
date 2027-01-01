@@ -10,3 +10,8 @@ npm-debug.*
 *.orig.*
 web-build/
 .DS_Store
+.env
+.env.local
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
