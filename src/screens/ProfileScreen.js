@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -9,16 +9,24 @@ import {
   Switch,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { COLORS } from '../theme/obsidianTheme';
+import { COLORS, RADIUS } from '../theme/obsidianTheme';
 import { MOBILE_ASSETS } from '../data/mobileData';
 import { useMobile } from '../context/MobileContext';
 
 export default function ProfileScreen() {
-  const { setQrPassModalOpen, setActiveTab, showToast } = useMobile();
-
-  const [smsAlerts, setSmsAlerts] = useState(true);
-  const [calendarSync, setCalendarSync] = useState(true);
-  const [beveragePref, setBeveragePref] = useState('Single-Malt / Espresso');
+  const {
+    setQrPassModalOpen,
+    setActiveTab,
+    setAppStage,
+    navigateTo,
+    userProfile,
+    updateUserProfile,
+    barberFormula,
+    loyaltyPoints,
+    savedLookIds,
+    unreadCount,
+    showToast,
+  } = useMobile();
 
   return (
     <ScrollView
@@ -34,18 +42,18 @@ export default function ProfileScreen() {
               source={{ uri: MOBILE_ASSETS.profileAvatar }}
               style={styles.avatar}
             />
-            <View>
+            <View style={{ flex: 1 }}>
               <View style={styles.tierPill}>
                 <MaterialIcons
                   name="verified"
                   size={13}
                   color={COLORS.primary}
                 />
-                <Text style={styles.tierPillText}>TIER I • FOUNDING VIP</Text>
+                <Text style={styles.tierPillText}>{userProfile.tier}</Text>
               </View>
-              <Text style={styles.memberName}>Marcus Johnson</Text>
+              <Text style={styles.memberName}>{userProfile.name}</Text>
               <Text style={styles.memberPhone}>
-                (210) 555-8291 • Member since 2023
+                {userProfile.phone} • Member since {userProfile.memberSince}
               </Text>
             </View>
           </View>
@@ -54,17 +62,17 @@ export default function ProfileScreen() {
         <View style={styles.statsGrid}>
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>VISITS</Text>
-            <Text style={styles.statValue}>14 Cuts</Text>
+            <Text style={styles.statValue}>{userProfile.visitsCount} Cuts</Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>ATTENDANCE</Text>
+            <Text style={styles.statLabel}>OBSIDIAN PTS</Text>
             <Text style={[styles.statValue, { color: COLORS.primary }]}>
-              98%
+              {loyaltyPoints}
             </Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>PRIMARY</Text>
-            <Text style={styles.statValue}>Mateo C.</Text>
+            <Text style={styles.statLabel}>ATTENDANCE</Text>
+            <Text style={styles.statValue}>{userProfile.attendanceScore}%</Text>
           </View>
         </View>
 
@@ -84,19 +92,142 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Personal Barber Formula Card */}
-      <View style={styles.formulaCard}>
-        <View style={styles.formulaHeader}>
-          <MaterialIcons name="edit-note" size={20} color={COLORS.primary} />
-          <Text style={styles.formulaLabel}>
-            SAVED BARBER FORMULA • MATEO CRUZ
-          </Text>
+      {/* Personal Barber Formula Card (Tappable to edit) */}
+      <TouchableOpacity
+        style={styles.formulaCard}
+        activeOpacity={0.88}
+        onPress={() => navigateTo('barber-formula')}
+      >
+        <View style={styles.formulaHeaderRow}>
+          <View style={styles.formulaHeader}>
+            <MaterialIcons name="edit-note" size={20} color={COLORS.primary} />
+            <Text style={styles.formulaLabel}>
+              SAVED BARBER FORMULA • {barberFormula.guardSize.toUpperCase()}
+            </Text>
+          </View>
+          <Text style={styles.editFormulaLink}>EDIT</Text>
         </View>
-        <Text style={styles.formulaBody}>
-          #1.5 low drop skin fade on sides, textured scissor crop on top with
-          natural crown weight. Straight-razor cheekbone beard sculpt &amp; warm
-          eucalyptus towel finish.
-        </Text>
+        <Text style={styles.formulaBody}>{barberFormula.notes}</Text>
+      </TouchableOpacity>
+
+      {/* Studio Hub Navigation Menu */}
+      <View style={styles.sectionCard}>
+        <Text style={styles.sectionHeaderLabel}>BLACKLINE VIP HUB</Text>
+
+        <TouchableOpacity
+          style={styles.menuRow}
+          activeOpacity={0.85}
+          onPress={() => navigateTo('loyalty')}
+        >
+          <View style={styles.menuIconBox}>
+            <MaterialIcons
+              name="workspace-premium"
+              size={20}
+              color={COLORS.primary}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.prefTitle}>VIP Loyalty &amp; Rewards</Text>
+            <Text style={styles.prefSub}>
+              {loyaltyPoints} pts balance • Redeem studio perks
+            </Text>
+          </View>
+          <MaterialIcons
+            name="chevron-right"
+            size={20}
+            color={COLORS.onSurfaceVariant}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.menuRow}
+          activeOpacity={0.85}
+          onPress={() => navigateTo('barber-formula')}
+        >
+          <View style={styles.menuIconBox}>
+            <MaterialIcons name="tune" size={20} color={COLORS.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.prefTitle}>Barber Formula &amp; Profile</Text>
+            <Text style={styles.prefSub}>
+              {barberFormula.fadeType} • {barberFormula.topStyle}
+            </Text>
+          </View>
+          <MaterialIcons
+            name="chevron-right"
+            size={20}
+            color={COLORS.onSurfaceVariant}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.menuRow}
+          activeOpacity={0.85}
+          onPress={() => navigateTo('lookbook')}
+        >
+          <View style={styles.menuIconBox}>
+            <MaterialIcons name="collections" size={20} color={COLORS.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.prefTitle}>Studio Lookbook &amp; Saved Cuts</Text>
+            <Text style={styles.prefSub}>
+              {savedLookIds.length} saved inspiration cuts
+            </Text>
+          </View>
+          <MaterialIcons
+            name="chevron-right"
+            size={20}
+            color={COLORS.onSurfaceVariant}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.menuRow}
+          activeOpacity={0.85}
+          onPress={() => navigateTo('studio-location')}
+        >
+          <View style={styles.menuIconBox}>
+            <MaterialIcons name="location-on" size={20} color={COLORS.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.prefTitle}>Flagship Studio &amp; Concierge</Text>
+            <Text style={styles.prefSub}>
+              1214 Babcock Rd, Studio 4B • Lounge Menu &amp; Hours
+            </Text>
+          </View>
+          <MaterialIcons
+            name="chevron-right"
+            size={20}
+            color={COLORS.onSurfaceVariant}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.menuRow}
+          activeOpacity={0.85}
+          onPress={() => navigateTo('notifications')}
+        >
+          <View style={styles.menuIconBox}>
+            <MaterialIcons
+              name="notifications"
+              size={20}
+              color={COLORS.primary}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.prefTitle}>Notifications Center</Text>
+            <Text style={styles.prefSub}>
+              {unreadCount > 0
+                ? `${unreadCount} unread studio alerts`
+                : 'All studio alerts read'}
+            </Text>
+          </View>
+          <MaterialIcons
+            name="chevron-right"
+            size={20}
+            color={COLORS.onSurfaceVariant}
+          />
+        </TouchableOpacity>
       </View>
 
       {/* Preferences & Perks */}
@@ -111,9 +242,9 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <Switch
-            value={smsAlerts}
+            value={userProfile.smsAlerts}
             onValueChange={(v) => {
-              setSmsAlerts(v);
+              updateUserProfile({ smsAlerts: v });
               showToast('SMS alert preference updated');
             }}
             trackColor={{ false: '#353534', true: COLORS.primaryContainer }}
@@ -129,9 +260,9 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <Switch
-            value={calendarSync}
+            value={userProfile.calendarSync}
             onValueChange={(v) => {
-              setCalendarSync(v);
+              updateUserProfile({ calendarSync: v });
               showToast('Calendar sync preference updated');
             }}
             trackColor={{ false: '#353534', true: COLORS.primaryContainer }}
@@ -143,10 +274,10 @@ export default function ProfileScreen() {
           style={styles.prefRow}
           onPress={() => {
             const next =
-              beveragePref === 'Single-Malt / Espresso'
+              userProfile.beveragePref === 'Single-Malt / Espresso'
                 ? 'Cold Brew on Tap'
                 : 'Single-Malt / Espresso';
-            setBeveragePref(next);
+            updateUserProfile({ beveragePref: next });
             showToast(`Lounge drink set to: ${next}`);
           }}
         >
@@ -154,11 +285,11 @@ export default function ProfileScreen() {
             <Text style={styles.prefTitle}>Complimentary Craft Lounge</Text>
             <Text style={styles.prefSub}>Pre-session beverage selection</Text>
           </View>
-          <Text style={styles.beverageValue}>{beveragePref}</Text>
+          <Text style={styles.beverageValue}>{userProfile.beveragePref}</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Quick Actions */}
+      {/* Quick Actions & Account */}
       <View style={styles.quickLinksGrid}>
         <TouchableOpacity
           style={styles.quickLinkCard}
@@ -179,6 +310,28 @@ export default function ProfileScreen() {
           <Text style={styles.quickLinkTitle}>Visit Ledger</Text>
         </TouchableOpacity>
       </View>
+
+      <View style={styles.quickLinksGrid}>
+        <TouchableOpacity
+          style={styles.quickLinkCard}
+          onPress={() => setAppStage('onboarding')}
+        >
+          <MaterialIcons name="slideshow" size={18} color={COLORS.onSurfaceVariant} />
+          <Text style={styles.quickLinkSubTitle}>Replay Intro</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.quickLinkCard}
+          onPress={() => {
+            setAppStage('auth');
+            showToast('Signed out of VIP session', 'logout');
+          }}
+        >
+          <MaterialIcons name="logout" size={18} color={COLORS.error} />
+          <Text style={[styles.quickLinkSubTitle, { color: COLORS.error }]}>
+            Sign Out
+          </Text>
+        </TouchableOpacity>
+      </View>
     </ScrollView>
   );
 }
@@ -192,7 +345,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 120,
-    gap: 18,
+    gap: 16,
   },
   memberCard: {
     backgroundColor: COLORS.surfaceContainer,
@@ -211,6 +364,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+    flex: 1,
   },
   avatar: {
     width: 60,
@@ -283,6 +437,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     gap: 8,
+    borderWidth: 1,
+    borderColor: '#292828',
+  },
+  formulaHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   formulaHeader: {
     flexDirection: 'row',
@@ -293,6 +454,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.9,
+    color: COLORS.primary,
+  },
+  editFormulaLink: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
     color: COLORS.primary,
   },
   formulaBody: {
@@ -311,6 +478,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.9,
     color: COLORS.primary,
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 2,
+  },
+  menuIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   prefRow: {
     flexDirection: 'row',
@@ -351,5 +532,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: COLORS.onSurface,
+  },
+  quickLinkSubTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.onSurfaceVariant,
   },
 });

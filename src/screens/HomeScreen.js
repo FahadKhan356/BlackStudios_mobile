@@ -23,9 +23,12 @@ import { useMobile } from '../context/MobileContext';
 export default function HomeScreen() {
   const {
     setActiveTab,
+    navigateTo,
     quickBookService,
     quickBookBarber,
     setQrPassModalOpen,
+    userProfile,
+    loyaltyPoints,
     showToast,
   } = useMobile();
 
@@ -58,16 +61,41 @@ export default function HomeScreen() {
               BLACKLINE MEMBER • TIER I
             </Text>
           </View>
-          <Text style={styles.welcomeHeadline}>Good morning, Marcus</Text>
+          <Text style={styles.welcomeHeadline}>
+            Good morning, {userProfile.firstName}
+          </Text>
         </View>
         <TouchableOpacity
           style={styles.verifiedCircle}
-          onPress={() => setQrPassModalOpen(true)}
+          onPress={() => navigateTo('loyalty')}
           activeOpacity={0.8}
         >
           <MaterialIcons name="verified" size={24} color={COLORS.primary} />
         </TouchableOpacity>
       </View>
+
+      {/* VIP Loyalty Quick Strip */}
+      <TouchableOpacity
+        style={styles.loyaltyStrip}
+        activeOpacity={0.88}
+        onPress={() => navigateTo('loyalty')}
+      >
+        <View style={styles.loyaltyStripLeft}>
+          <MaterialIcons
+            name="workspace-premium"
+            size={18}
+            color={COLORS.primary}
+          />
+          <Text style={styles.loyaltyStripText}>
+            {loyaltyPoints} Obsidian Pts • Tier I VIP Perks
+          </Text>
+        </View>
+        <MaterialIcons
+          name="chevron-right"
+          size={18}
+          color={COLORS.primary}
+        />
+      </TouchableOpacity>
 
       {/* Primary Instant Booking Opportunity Card */}
       <View style={styles.instantCard}>
@@ -226,7 +254,14 @@ export default function HomeScreen() {
           contentContainerStyle={styles.barbersHorizontalList}
         >
           {MOBILE_BARBERS.map((barber) => (
-            <View key={barber.id} style={styles.barberCard}>
+            <TouchableOpacity
+              key={barber.id}
+              style={styles.barberCard}
+              activeOpacity={0.9}
+              onPress={() =>
+                navigateTo('barber-detail', { barberId: barber.id })
+              }
+            >
               <View style={styles.barberAvatarWrapper}>
                 <Image
                   source={{ uri: barber.avatar }}
@@ -257,7 +292,7 @@ export default function HomeScreen() {
                   Book {barber.name.split(' ')[0]}
                 </Text>
               </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
           ))}
         </ScrollView>
       </View>
@@ -286,7 +321,14 @@ export default function HomeScreen() {
 
         <View style={styles.servicesStack}>
           {HOME_SIGNATURE_SERVICES.map((svc) => (
-            <View key={svc.id} style={styles.signatureServiceRow}>
+            <TouchableOpacity
+              key={svc.id}
+              style={styles.signatureServiceRow}
+              activeOpacity={0.9}
+              onPress={() =>
+                navigateTo('service-detail', { serviceId: svc.id })
+              }
+            >
               <View style={styles.signatureServiceLeft}>
                 <View style={styles.signatureTitleRow}>
                   <Text style={styles.signatureServiceName}>{svc.name}</Text>
@@ -331,7 +373,7 @@ export default function HomeScreen() {
                   Book
                 </Text>
               </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
       </View>
@@ -347,9 +389,9 @@ export default function HomeScreen() {
           </View>
           <TouchableOpacity
             style={styles.viewAllRow}
-            onPress={() => setSelectedGalleryCut(STUDIO_CUTS_GALLERY[0])}
+            onPress={() => navigateTo('lookbook')}
           >
-            <Text style={styles.viewAllText}>Gallery</Text>
+            <Text style={styles.viewAllText}>Lookbook</Text>
             <MaterialIcons
               name="chevron-right"
               size={18}
@@ -383,7 +425,11 @@ export default function HomeScreen() {
 
       {/* Studio Information, Location & Hours Card */}
       <View style={styles.flagshipCard}>
-        <View style={styles.flagshipHeader}>
+        <TouchableOpacity
+          style={styles.flagshipHeader}
+          activeOpacity={0.85}
+          onPress={() => navigateTo('studio-location')}
+        >
           <View style={{ flex: 1 }}>
             <View style={styles.flagshipTitleRow}>
               <Text style={styles.flagshipTitle}>BlackLine Flagship</Text>
@@ -405,12 +451,12 @@ export default function HomeScreen() {
           </View>
           <TouchableOpacity
             style={styles.flagshipDirectionsBtn}
-            onPress={openGoogleMaps}
+            onPress={() => navigateTo('studio-location')}
             activeOpacity={0.8}
           >
             <MaterialIcons name="directions" size={22} color={COLORS.primary} />
           </TouchableOpacity>
-        </View>
+        </TouchableOpacity>
 
         {/* Map Preview Element */}
         <TouchableOpacity
@@ -578,6 +624,28 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceContainerHigh,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  loyaltyStrip: {
+    backgroundColor: COLORS.surfaceContainerLow,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: 'rgba(197, 155, 99, 0.3)',
+    marginTop: -10,
+  },
+  loyaltyStripLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  loyaltyStripText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
   },
   instantCard: {
     backgroundColor: COLORS.surfaceContainerHigh,

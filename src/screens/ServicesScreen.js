@@ -46,6 +46,7 @@ export default function ServicesScreen() {
     selectedServiceIds,
     toggleService,
     setActiveTab,
+    navigateTo,
   } = useMobile();
 
   const [activeFilter, setActiveFilter] = useState('all');
@@ -91,7 +92,9 @@ export default function ServicesScreen() {
         <View style={styles.headerBlock}>
           <View style={styles.headerLabelRow}>
             <Text style={styles.headerLabelCaps}>ARTISANAL GROOMING MENU</Text>
-            <Text style={styles.headerCountText}>11 Services Available</Text>
+            <Text style={styles.headerCountText}>
+              {ALL_MOBILE_SERVICES.length} Services Available
+            </Text>
           </View>
 
           <View style={styles.searchBox}>
@@ -222,7 +225,9 @@ export default function ServicesScreen() {
                           isSelected && styles.serviceCardSelected,
                         ]}
                         activeOpacity={0.9}
-                        onPress={() => toggleService(item.id)}
+                        onPress={() =>
+                          navigateTo('service-detail', { serviceId: item.id })
+                        }
                       >
                         <View style={styles.serviceTopRow}>
                           <View style={styles.serviceInfoCol}>

@@ -1,23 +1,42 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Image,
-  StatusBar,
   Modal,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import {
+  useFonts,
+  HankenGrotesk_400Regular,
+  HankenGrotesk_500Medium,
+  HankenGrotesk_600SemiBold,
+  HankenGrotesk_700Bold,
+} from '@expo-google-fonts/hanken-grotesk';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS } from './src/theme/obsidianTheme';
 import { MOBILE_ASSETS } from './src/data/mobileData';
 import { MobileProvider, useMobile } from './src/context/MobileContext';
+
+// End-to-end screens
+import OnboardingScreen from './src/screens/OnboardingScreen';
+import AuthScreen from './src/screens/AuthScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import ServicesScreen from './src/screens/ServicesScreen';
 import BookAppointmentScreen from './src/screens/BookAppointmentScreen';
+import BookingSuccessScreen from './src/screens/BookingSuccessScreen';
 import AppointmentsScreen from './src/screens/AppointmentsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import BarberDetailScreen from './src/screens/BarberDetailScreen';
+import ServiceDetailScreen from './src/screens/ServiceDetailScreen';
+import LookbookScreen from './src/screens/LookbookScreen';
+import NotificationsScreen from './src/screens/NotificationsScreen';
+import LoyaltyScreen from './src/screens/LoyaltyScreen';
+import BarberFormulaScreen from './src/screens/BarberFormulaScreen';
+import StudioLocationScreen from './src/screens/StudioLocationScreen';
 
 const SCREEN_TITLES = {
   home: 'Home',
@@ -27,18 +46,96 @@ const SCREEN_TITLES = {
   profile: 'VIP Profile',
 };
 
+const FULLSCREEN_STACK_ROUTES = new Set([
+  'barber-detail',
+  'service-detail',
+  'lookbook',
+  'notifications',
+  'loyalty',
+  'barber-formula',
+  'studio-location',
+]);
+
 function MobileAppShell() {
   const {
+    appStage,
     activeTab,
     setActiveTab,
+    currentPushedScreen,
+    navigateTo,
+    unreadCount,
+    userProfile,
+    appointments,
     toast,
     qrPassModalOpen,
     setQrPassModalOpen,
   } = useMobile();
 
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const nextVisit = appointments.upcoming[0];
 
-  const renderScreen = () => {
+  const renderToast = () =>
+    toast ? (
+      <View style={styles.toastBanner}>
+        <MaterialIcons
+          name={toast.icon || 'check-circle'}
+          size={18}
+          color={COLORS.primary}
+        />
+        <Text style={styles.toastText}>{toast.message}</Text>
+      </View>
+    ) : null;
+
+  // Stage 1: Splash & Luxury Onboarding
+  if (appStage === 'onboarding') {
+    return (
+      <SafeAreaView style={styles.safeRoot} edges={['top', 'bottom']}>
+        <StatusBar style="light" backgroundColor={COLORS.surface} />
+        <OnboardingScreen />
+        {renderToast()}
+      </SafeAreaView>
+    );
+  }
+
+  // Stage 2: Sign In & OTP Auth
+  if (appStage === 'auth') {
+    return (
+      <SafeAreaView style={styles.safeRoot} edges={['top', 'bottom']}>
+        <StatusBar style="light" backgroundColor={COLORS.surface} />
+        <AuthScreen />
+        {renderToast()}
+      </SafeAreaView>
+    );
+  }
+
+  // Stage 3: Main Studio App Shell + Detail Screen Stack
+  const pushedName = currentPushedScreen?.name || null;
+  const pushedParams = currentPushedScreen?.params || {};
+  const isFullScreenDetail = pushedName && FULLSCREEN_STACK_ROUTES.has(pushedName);
+
+  const renderMainBody = () => {
+    if (pushedName) {
+      switch (pushedName) {
+        case 'booking-success':
+          return <BookingSuccessScreen booking={pushedParams.booking} />;
+        case 'barber-detail':
+          return <BarberDetailScreen barberId={pushedParams.barberId} />;
+        case 'service-detail':
+          return <ServiceDetailScreen serviceId={pushedParams.serviceId} />;
+        case 'lookbook':
+          return <LookbookScreen />;
+        case 'notifications':
+          return <NotificationsScreen />;
+        case 'loyalty':
+          return <LoyaltyScreen />;
+        case 'barber-formula':
+          return <BarberFormulaScreen />;
+        case 'studio-location':
+          return <StudioLocationScreen />;
+        default:
+          break;
+      }
+    }
+
     switch (activeTab) {
       case 'home':
         return <HomeScreen />;
@@ -55,186 +152,188 @@ function MobileAppShell() {
     }
   };
 
+  const headerTitle =
+    pushedName === 'booking-success'
+      ? 'Booking Confirmed'
+      : SCREEN_TITLES[activeTab] || 'Home';
+
   return (
-    <SafeAreaView style={styles.safeRoot}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.surface} />
+    <SafeAreaView style={styles.safeRoot} edges={['top', 'bottom']}>
+      <StatusBar style="light" backgroundColor={COLORS.surface} />
 
-      {/* FIXED TOP STUDIO HEADER */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerLeft}
-          activeOpacity={0.85}
-          onPress={() => setActiveTab('home')}
-        >
-          <Image
-            source={{ uri: MOBILE_ASSETS.logo }}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-          <View>
-            <Text style={styles.brandSup}>BLACKLINE STUDIOS</Text>
-            <Text style={styles.screenTitle}>
-              {SCREEN_TITLES[activeTab] || 'Home'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.headerRight}>
+      {/* FIXED TOP STUDIO HEADER (hidden on full-screen pushed sub-views that render ScreenSubHeader) */}
+      {!isFullScreenDetail && (
+        <View style={styles.header}>
           <TouchableOpacity
-            style={styles.notifBtn}
-            onPress={() => setNotificationsOpen(true)}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons
-              name="notifications-none"
-              size={22}
-              color={COLORS.onSurfaceVariant}
-            />
-            <View style={styles.notifDot} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.profileBtn}
-            onPress={() => setActiveTab('profile')}
-            activeOpacity={0.8}
+            style={styles.headerLeft}
+            activeOpacity={0.85}
+            onPress={() => setActiveTab('home')}
           >
             <Image
-              source={{ uri: MOBILE_ASSETS.profileAvatar }}
-              style={styles.profileAvatar}
+              source={{ uri: MOBILE_ASSETS.logo }}
+              style={styles.logo}
+              resizeMode="contain"
             />
+            <View>
+              <Text style={styles.brandSup}>BLACKLINE STUDIOS</Text>
+              <Text style={styles.screenTitle}>{headerTitle}</Text>
+            </View>
           </TouchableOpacity>
-        </View>
-      </View>
 
-      {/* ACTIVE SCREEN BODY */}
-      <View style={styles.mainContent}>{renderScreen()}</View>
+          <View style={styles.headerRight}>
+            <TouchableOpacity
+              style={styles.notifBtn}
+              onPress={() => navigateTo('notifications')}
+              activeOpacity={0.8}
+            >
+              <MaterialIcons
+                name="notifications-none"
+                size={22}
+                color={COLORS.onSurfaceVariant}
+              />
+              {unreadCount > 0 && <View style={styles.notifDot} />}
+            </TouchableOpacity>
 
-      {/* TOAST FEEDBACK BANNER */}
-      {toast && (
-        <View style={styles.toastBanner}>
-          <MaterialIcons
-            name={toast.icon || 'check-circle'}
-            size={18}
-            color={COLORS.primary}
-          />
-          <Text style={styles.toastText}>{toast.message}</Text>
+            <TouchableOpacity
+              style={styles.profileBtn}
+              onPress={() => setActiveTab('profile')}
+              activeOpacity={0.8}
+            >
+              <Image
+                source={{ uri: MOBILE_ASSETS.profileAvatar }}
+                style={styles.profileAvatar}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
+      {/* ACTIVE SCREEN BODY */}
+      <View style={styles.mainContent}>{renderMainBody()}</View>
+
+      {/* TOAST FEEDBACK BANNER */}
+      {renderToast()}
+
       {/* BOTTOM NAVIGATION BAR */}
-      <View style={styles.bottomNav}>
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('home')}
-          activeOpacity={0.8}
-        >
-          <MaterialIcons
-            name="home"
-            size={24}
-            color={
-              activeTab === 'home' ? COLORS.primary : COLORS.onSurfaceVariant
-            }
-          />
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'home' && styles.navLabelActive,
-            ]}
+      {!isFullScreenDetail && (
+        <View style={styles.bottomNav}>
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('home')}
+            activeOpacity={0.8}
           >
-            Home
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('services')}
-          activeOpacity={0.8}
-        >
-          <MaterialIcons
-            name="content-cut"
-            size={23}
-            color={
-              activeTab === 'services'
-                ? COLORS.primary
-                : COLORS.onSurfaceVariant
-            }
-          />
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'services' && styles.navLabelActive,
-            ]}
-          >
-            Services
-          </Text>
-        </TouchableOpacity>
-
-        {/* Floating Center Book Button */}
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('book-appointment')}
-          activeOpacity={0.85}
-        >
-          <View style={styles.centerBookCircle}>
             <MaterialIcons
-              name="event-available"
-              size={23}
-              color={COLORS.onPrimaryFixed}
+              name="home"
+              size={24}
+              color={
+                !pushedName && activeTab === 'home'
+                  ? COLORS.primary
+                  : COLORS.onSurfaceVariant
+              }
             />
-          </View>
-          <Text style={[styles.navLabel, { color: COLORS.primary }]}>
-            Book
-          </Text>
-        </TouchableOpacity>
+            <Text
+              style={[
+                styles.navLabel,
+                !pushedName && activeTab === 'home' && styles.navLabelActive,
+              ]}
+            >
+              Home
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('appointments')}
-          activeOpacity={0.8}
-        >
-          <MaterialIcons
-            name="calendar-today"
-            size={22}
-            color={
-              activeTab === 'appointments'
-                ? COLORS.primary
-                : COLORS.onSurfaceVariant
-            }
-          />
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'appointments' && styles.navLabelActive,
-            ]}
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('services')}
+            activeOpacity={0.8}
           >
-            Appts
-          </Text>
-        </TouchableOpacity>
+            <MaterialIcons
+              name="content-cut"
+              size={23}
+              color={
+                !pushedName && activeTab === 'services'
+                  ? COLORS.primary
+                  : COLORS.onSurfaceVariant
+              }
+            />
+            <Text
+              style={[
+                styles.navLabel,
+                !pushedName && activeTab === 'services' && styles.navLabelActive,
+              ]}
+            >
+              Services
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('profile')}
-          activeOpacity={0.8}
-        >
-          <MaterialIcons
-            name="person"
-            size={24}
-            color={
-              activeTab === 'profile'
-                ? COLORS.primary
-                : COLORS.onSurfaceVariant
-            }
-          />
-          <Text
-            style={[
-              styles.navLabel,
-              activeTab === 'profile' && styles.navLabelActive,
-            ]}
+          {/* Floating Center Book Button */}
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('book-appointment')}
+            activeOpacity={0.85}
           >
-            Profile
-          </Text>
-        </TouchableOpacity>
-      </View>
+            <View style={styles.centerBookCircle}>
+              <MaterialIcons
+                name="event-available"
+                size={23}
+                color={COLORS.onPrimaryFixed}
+              />
+            </View>
+            <Text style={[styles.navLabel, { color: COLORS.primary }]}>
+              Book
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('appointments')}
+            activeOpacity={0.8}
+          >
+            <MaterialIcons
+              name="calendar-today"
+              size={22}
+              color={
+                !pushedName && activeTab === 'appointments'
+                  ? COLORS.primary
+                  : COLORS.onSurfaceVariant
+              }
+            />
+            <Text
+              style={[
+                styles.navLabel,
+                !pushedName &&
+                  activeTab === 'appointments' &&
+                  styles.navLabelActive,
+              ]}
+            >
+              Appts
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('profile')}
+            activeOpacity={0.8}
+          >
+            <MaterialIcons
+              name="person"
+              size={24}
+              color={
+                !pushedName && activeTab === 'profile'
+                  ? COLORS.primary
+                  : COLORS.onSurfaceVariant
+              }
+            />
+            <Text
+              style={[
+                styles.navLabel,
+                !pushedName && activeTab === 'profile' && styles.navLabelActive,
+              ]}
+            >
+              Profile
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* DIGITAL QR PASS MODAL */}
       <Modal
@@ -267,13 +366,17 @@ function MobileAppShell() {
                 size={150}
                 color={COLORS.primary}
               />
-              <Text style={styles.qrCodeRef}>#BLS-8492 • TIER I VIP</Text>
+              <Text style={styles.qrCodeRef}>
+                {nextVisit?.refCode || '#BLS-8492'} • TIER I VIP
+              </Text>
             </View>
 
             <View style={styles.passMeta}>
-              <Text style={styles.passPatron}>Marcus Johnson</Text>
+              <Text style={styles.passPatron}>{userProfile.name}</Text>
               <Text style={styles.passDetail}>
-                Tomorrow, Oct 14 • 11:00 AM with Mateo Cruz
+                {nextVisit
+                  ? `${nextVisit.dateTimeText} with ${nextVisit.barberName}`
+                  : 'Ready for express studio check-in'}
               </Text>
               <Text style={styles.passLocation}>
                 1214 Babcock Rd, Studio 4B • San Antonio, TX
@@ -289,77 +392,24 @@ function MobileAppShell() {
           </View>
         </View>
       </Modal>
-
-      {/* NOTIFICATIONS DRAWER MODAL */}
-      <Modal
-        visible={notificationsOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotificationsOpen(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalKicker}>STUDIO NOTIFICATIONS</Text>
-              <TouchableOpacity
-                style={styles.closeBtn}
-                onPress={() => setNotificationsOpen(false)}
-              >
-                <MaterialIcons
-                  name="close"
-                  size={18}
-                  color={COLORS.onSurfaceVariant}
-                />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.notifItem}>
-              <MaterialIcons
-                name="verified"
-                size={20}
-                color={COLORS.primary}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.notifTitle}>
-                  Chair Confirmed with Mateo Cruz
-                </Text>
-                <Text style={styles.notifBody}>
-                  Tomorrow at 11:00 AM • Complimentary espresso bar opens 15m
-                  prior.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.notifItem}>
-              <MaterialIcons name="bolt" size={20} color={COLORS.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.notifTitle}>
-                  VIP Priority Slot Available
-                </Text>
-                <Text style={styles.notifBody}>
-                  Mateo Cruz has an open 2:30 PM slot today at 1214 Babcock Rd.
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.modalPrimaryBtn}
-              onPress={() => setNotificationsOpen(false)}
-            >
-              <Text style={styles.modalPrimaryBtnText}>Dismiss</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
 
 export default function App() {
+  useFonts({
+    HankenGrotesk_400Regular,
+    HankenGrotesk_500Medium,
+    HankenGrotesk_600SemiBold,
+    HankenGrotesk_700Bold,
+  });
+
   return (
-    <MobileProvider>
-      <MobileAppShell />
-    </MobileProvider>
+    <SafeAreaProvider>
+      <MobileProvider>
+        <MobileAppShell />
+      </MobileProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -554,6 +604,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.primary,
     fontWeight: '600',
+    textAlign: 'center',
   },
   passLocation: {
     fontSize: 12,
@@ -570,24 +621,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: COLORS.onPrimaryFixed,
-  },
-  notifItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    backgroundColor: COLORS.surfaceContainerLow,
-    borderRadius: 10,
-    padding: 12,
-  },
-  notifTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.onSurface,
-  },
-  notifBody: {
-    fontSize: 12,
-    color: COLORS.onSurfaceVariant,
-    marginTop: 2,
-    lineHeight: 17,
   },
 });
