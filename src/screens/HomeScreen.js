@@ -29,8 +29,18 @@ export default function HomeScreen() {
     setQrPassModalOpen,
     userProfile,
     loyaltyPoints,
+    barbers,
+    services,
+    lookbookItems,
     showToast,
   } = useMobile();
+
+  const signatureServices = services.filter((s) => s.isSignature);
+  const homeServicesList =
+    signatureServices.length > 0 ? signatureServices : HOME_SIGNATURE_SERVICES;
+  const featuredCuts = lookbookItems.filter((c) => c.isFeatured);
+  const homeGalleryList =
+    featuredCuts.length > 0 ? featuredCuts : STUDIO_CUTS_GALLERY;
 
   const [selectedGalleryCut, setSelectedGalleryCut] = useState(null);
 
@@ -253,7 +263,7 @@ export default function HomeScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.barbersHorizontalList}
         >
-          {MOBILE_BARBERS.map((barber) => (
+          {barbers.map((barber) => (
             <TouchableOpacity
               key={barber.id}
               style={styles.barberCard}
@@ -320,7 +330,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.servicesStack}>
-          {HOME_SIGNATURE_SERVICES.map((svc) => (
+          {homeServicesList.map((svc) => (
             <TouchableOpacity
               key={svc.id}
               style={styles.signatureServiceRow}
@@ -401,7 +411,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.galleryGrid}>
-          {STUDIO_CUTS_GALLERY.map((cut) => (
+          {homeGalleryList.map((cut) => (
             <TouchableOpacity
               key={cut.id}
               style={styles.galleryTile}

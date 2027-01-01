@@ -47,6 +47,7 @@ export default function ServicesScreen() {
     toggleService,
     setActiveTab,
     navigateTo,
+    services,
   } = useMobile();
 
   const [activeFilter, setActiveFilter] = useState('all');
@@ -56,7 +57,7 @@ export default function ServicesScreen() {
 
   const getFilteredServicesForGroup = (groupKey) => {
     if (activeFilter !== 'all' && activeFilter !== groupKey) return [];
-    return ALL_MOBILE_SERVICES.filter((svc) => {
+    return services.filter((svc) => {
       if (svc.category !== groupKey) return false;
       if (!normalizedQuery) return true;
       return (
@@ -72,7 +73,7 @@ export default function ServicesScreen() {
     items: getFilteredServicesForGroup(grp.key),
   })).filter((grp) => grp.items.length > 0);
 
-  const selectedItems = ALL_MOBILE_SERVICES.filter((s) =>
+  const selectedItems = services.filter((s) =>
     selectedServiceIds.includes(s.id)
   );
   const selectedTotal = selectedItems.reduce((sum, s) => sum + s.price, 0);
@@ -93,7 +94,7 @@ export default function ServicesScreen() {
           <View style={styles.headerLabelRow}>
             <Text style={styles.headerLabelCaps}>ARTISANAL GROOMING MENU</Text>
             <Text style={styles.headerCountText}>
-              {ALL_MOBILE_SERVICES.length} Services Available
+              {services.length} Services Available
             </Text>
           </View>
 

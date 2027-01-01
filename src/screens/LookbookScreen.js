@@ -36,23 +36,25 @@ export default function LookbookScreen() {
     quickBookBarber,
     navigateTo,
     setBarberNotes,
+    lookbookItems,
+    barbers,
+    services,
   } = useMobile();
 
   const [filter, setFilter] = useState('all');
   const [activeLook, setActiveLook] = useState(null);
 
-  const filteredItems = LOOKBOOK_ITEMS.filter((item) => {
+  const filteredItems = lookbookItems.filter((item) => {
     if (filter === 'all') return true;
     if (filter === 'saved') return savedLookIds.includes(item.id);
     return item.category === filter;
   });
 
   const activeBarber = activeLook
-    ? MOBILE_BARBERS.find((b) => b.id === activeLook.barberId) ||
-      MOBILE_BARBERS[0]
+    ? barbers.find((b) => b.id === activeLook.barberId) || barbers[0]
     : null;
   const activeService = activeLook
-    ? ALL_MOBILE_SERVICES.find((s) => s.id === activeLook.serviceId)
+    ? services.find((s) => s.id === activeLook.serviceId)
     : null;
 
   return (

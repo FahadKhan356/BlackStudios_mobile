@@ -3,8 +3,13 @@ import {
   ALL_MOBILE_SERVICES,
   INITIAL_MOBILE_APPOINTMENTS,
   INITIAL_NOTIFICATIONS,
+  LOOKBOOK_ITEMS,
+  LOUNGE_MENU,
+  LOYALTY_REWARDS,
   MOBILE_BARBERS,
+  STUDIO_HOURS,
 } from '../data/mobileData';
+import { fetchStudioCatalog } from '../services/catalogService';
 import {
   ensurePatronProfile,
   loginAsVipGuest,
@@ -29,6 +34,25 @@ export function MobileProvider({ children }) {
 
   // Pushed detail screen stack: [{ name: string, params?: object }]
   const [screenStack, setScreenStack] = useState([]);
+
+  // Live Firestore catalog state (initialized with fast local fallback until Firestore resolves)
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogSource, setCatalogSource] = useState('fallback');
+  const [studioInfo, setStudioInfo] = useState({
+    id: 'flagship-babcock',
+    name: 'BlackLine Studios Flagship',
+    address: '1214 Babcock Rd, Studio 4B',
+    city: 'San Antonio',
+    state: 'TX',
+    zip: '78201',
+    phone: '(210) 555-0198',
+    weeklyHours: STUDIO_HOURS,
+    loungeMenu: LOUNGE_MENU,
+  });
+  const [services, setServices] = useState(ALL_MOBILE_SERVICES);
+  const [barbers, setBarbers] = useState(MOBILE_BARBERS);
+  const [lookbookItems, setLookbookItems] = useState(LOOKBOOK_ITEMS);
+  const [loyaltyRewards, setLoyaltyRewards] = useState(LOYALTY_REWARDS);
 
   // Booking wizard state
   const [selectedServiceIds, setSelectedServiceIds] = useState(['h3', 'b1']);
@@ -128,6 +152,44 @@ export function MobileProvider({ children }) {
       }
     }
   };
+
+  const refreshCatalog = async () => {
+    setCatalogLoading(true);
+    try {
+      const live = await fetchStudioCatalog();
+      if (live.studio) {
+        setStudioInfo((prev) => ({
+          ...prev,
+          ...live.studio,
+          weeklyHours: Array.isArray(live.studio.weeklyHours)
+            ? live.studio.weeklyHours.map((h) => ({
+                day: h.day,
+                hours: h.label || h.hours,
+                isToday:
+                  h.day ===
+                  new Date().toLocaleDateString('en-US', { weekday: 'long' }),
+              }))
+            : prev.weeklyHours,
+          loungeMenu: Array.isArray(live.studio.loungeMenu)
+            ? live.studio.loungeMenu
+            : prev.loungeMenu,
+        }));
+      }
+      if (live.services.length > 0) setServices(live.services);
+      if (live.barbers.length > 0) setBarbers(live.barbers);
+      if (live.lookbook.length > 0) setLookbookItems(live.lookbook);
+      if (live.loyaltyRewards.length > 0) setLoyaltyRewards(live.loyaltyRewards);
+      setCatalogSource('firestore');
+    } catch (err) {
+      // Keep local fallback seamlessly if offline or indexes still building
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshCatalog();
+  }, []);
 
   // Subscribe to Firebase Auth state on app boot
   useEffect(() => {
@@ -232,7 +294,7 @@ export function MobileProvider({ children }) {
 
   // Services & booking helpers
   const toggleService = (serviceId) => {
-    const svc = ALL_MOBILE_SERVICES.find((s) => s.id === serviceId);
+    const svc = services.find((s) => s.id === serviceId);
     setSelectedServiceIds((prev) => {
       const exists = prev.includes(serviceId);
       if (exists) {
@@ -249,7 +311,7 @@ export function MobileProvider({ children }) {
       setSelectedServiceIds([serviceId]);
     }
     setActiveTab('book-appointment');
-    const svc = ALL_MOBILE_SERVICES.find((s) => s.id === serviceId);
+    const svc = services.find((s) => s.id === serviceId);
     if (svc) showToast(`Selected ${svc.name} for booking`);
   };
 
@@ -258,23 +320,23 @@ export function MobileProvider({ children }) {
     if (customTime) setSelectedTimeSlot(customTime);
     if (customServiceId) setSelectedServiceIds([customServiceId]);
     setActiveTab('book-appointment');
-    const barb = MOBILE_BARBERS.find((b) => b.id === barberId);
+    const barb = barbers.find((b) => b.id === barberId);
     if (barb) showToast(`Booking with ${barb.name}`);
   };
 
-  const selectedServicesList = ALL_MOBILE_SERVICES.filter((s) =>
+  const selectedServicesList = services.filter((s) =>
     selectedServiceIds.includes(s.id)
   );
 
   const effectiveServices =
     selectedServicesList.length > 0
       ? selectedServicesList
-      : [ALL_MOBILE_SERVICES[2], ALL_MOBILE_SERVICES[5]];
+      : [services[2] || services[0], services[5] || services[1]].filter(Boolean);
 
   const totalPrice = effectiveServices.reduce((sum, s) => sum + s.price, 0);
   const totalDuration = effectiveServices.reduce((sum, s) => sum + s.duration, 0);
   const currentBarber =
-    MOBILE_BARBERS.find((b) => b.id === selectedBarberId) || MOBILE_BARBERS[0];
+    barbers.find((b) => b.id === selectedBarberId) || barbers[0];
 
   const confirmBooking = () => {
     const serviceTitle = effectiveServices.map((s) => s.name).join(' + ');
@@ -408,6 +470,14 @@ export function MobileProvider({ children }) {
         signInAsVipGuest,
         requestPasswordReset,
         signOutUser,
+        catalogLoading,
+        catalogSource,
+        refreshCatalog,
+        studioInfo,
+        services,
+        barbers,
+        lookbookItems,
+        loyaltyRewards,
         activeTab,
         setActiveTab,
         screenStack,

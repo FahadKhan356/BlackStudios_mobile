@@ -19,7 +19,11 @@ import { GoldButton, ScreenSubHeader } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
 export default function StudioLocationScreen() {
-  const { goBack, setActiveTab, showToast } = useMobile();
+  const { goBack, setActiveTab, studioInfo, showToast } = useMobile();
+  const loungeItems =
+    studioInfo?.loungeMenu?.length > 0 ? studioInfo.loungeMenu : LOUNGE_MENU;
+  const hoursList =
+    studioInfo?.weeklyHours?.length > 0 ? studioInfo.weeklyHours : STUDIO_HOURS;
 
   const openMaps = () => {
     Linking.openURL(
@@ -130,7 +134,7 @@ export default function StudioLocationScreen() {
           </View>
 
           <View style={{ gap: 10 }}>
-            {LOUNGE_MENU.map((drink) => (
+            {loungeItems.map((drink) => (
               <View key={drink.id} style={styles.drinkCard}>
                 <View style={styles.drinkIconBox}>
                   <MaterialIcons
@@ -159,7 +163,7 @@ export default function StudioLocationScreen() {
           </View>
 
           <View style={{ gap: 9 }}>
-            {STUDIO_HOURS.map((row) => (
+            {hoursList.map((row) => (
               <View
                 key={row.day}
                 style={[styles.hourRow, row.isToday && styles.hourRowToday]}

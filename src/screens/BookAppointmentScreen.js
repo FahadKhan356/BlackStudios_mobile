@@ -59,6 +59,8 @@ export default function BookAppointmentScreen() {
     barberNotes,
     setBarberNotes,
     confirmBooking,
+    services,
+    barbers,
     showToast,
   } = useMobile();
 
@@ -538,7 +540,7 @@ export default function BookAppointmentScreen() {
             </View>
 
             <View style={{ gap: 10 }}>
-              {MOBILE_BARBERS.map((barb) => {
+              {barbers.map((barb) => {
                 const active = selectedBarberId === barb.id;
                 return (
                   <TouchableOpacity
@@ -605,7 +607,7 @@ export default function BookAppointmentScreen() {
 
             <ScrollView style={{ marginVertical: 8 }}>
               <View style={{ gap: 8 }}>
-                {ALL_MOBILE_SERVICES.map((svc) => {
+                {services.map((svc) => {
                   const active = selectedServiceIds.includes(svc.id);
                   return (
                     <TouchableOpacity

@@ -43,6 +43,7 @@ export default function LoyaltyScreen() {
     goBack,
     userProfile,
     loyaltyPoints,
+    loyaltyRewards,
     redeemedRewardIds,
     redeemReward,
     setQrPassModalOpen,
@@ -154,7 +155,7 @@ export default function LoyaltyScreen() {
           </View>
 
           <View style={{ gap: 10 }}>
-            {LOYALTY_REWARDS.map((reward) => {
+            {loyaltyRewards.map((reward) => {
               const redeemed = redeemedRewardIds.includes(reward.id);
               const canAfford = loyaltyPoints >= reward.points;
               return (

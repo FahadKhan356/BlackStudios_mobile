@@ -15,11 +15,12 @@ import { GoldButton, ScreenSubHeader } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
 export default function BarberDetailScreen({ barberId }) {
-  const { goBack, quickBookBarber, navigateTo, showToast } = useMobile();
+  const { goBack, quickBookBarber, navigateTo, barbers, lookbookItems, showToast } =
+    useMobile();
 
   const barber =
-    MOBILE_BARBERS.find((b) => b.id === barberId) || MOBILE_BARBERS[0];
-  const portfolioCuts = LOOKBOOK_ITEMS.filter((c) => c.barberId === barber.id);
+    barbers.find((b) => b.id === barberId) || barbers[0] || MOBILE_BARBERS[0];
+  const portfolioCuts = lookbookItems.filter((c) => c.barberId === barber.id);
   const firstName = barber.name.split(' ')[0];
 
   return (

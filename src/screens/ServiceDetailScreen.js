@@ -21,19 +21,22 @@ export default function ServiceDetailScreen({ serviceId }) {
     quickBookService,
     navigateTo,
     setActiveTab,
+    services,
+    barbers,
   } = useMobile();
 
   const service =
-    ALL_MOBILE_SERVICES.find((s) => s.id === serviceId) ||
+    services.find((s) => s.id === serviceId) ||
+    services[2] ||
     ALL_MOBILE_SERVICES[2];
 
   const isSelected = selectedServiceIds.includes(service.id);
   const addOns = (service.recommendedAddOns || [])
-    .map((id) => ALL_MOBILE_SERVICES.find((s) => s.id === id))
+    .map((id) => services.find((s) => s.id === id))
     .filter(Boolean);
 
   const recommendedBarbers = (service.recommendedBarberIds || [])
-    .map((id) => MOBILE_BARBERS.find((b) => b.id === id))
+    .map((id) => barbers.find((b) => b.id === id))
     .filter(Boolean);
 
   return (
