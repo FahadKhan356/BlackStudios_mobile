@@ -1,0 +1,1037 @@
+rules_version = '2';
+
+// ===============================================================
+// BlackLine Studios Mobile — Cloud Firestore Security Rules
+// Project: blackline-studios-mob-sa-6c16e ((default), Standard Edition, Spark Plan)
+// ===============================================================
+//
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Role / Authority Model (Trusted Firebase Auth Custom Claims ONLY):
+//   - Admin:  request.auth.token.role == 'admin' || request.auth.token.admin == true
+//   - Barber: request.auth.token.role == 'barber' && request.auth.token.barberId == <barberId>
+//   - Patron: any authenticated Firebase Auth user (Email/Password or Anonymous VIP preview)
+//   NOTE: Client-writable user profile documents NEVER grant admin or barber privileges.
+//
+// 1. Collection: studios/{studioId}
+//    Access: Public read (guest/unauthenticated browsing); Admin write.
+//    Fields:
+//      - name: string (required, 1..120)
+//      - address: string (required, 1..200)
+//      - city: string (required, 1..80)
+//      - state: string (required, 1..40)
+//      - zip: string (required, 1..20)
+//      - phone: string (required, 1..40)
+//      - smsDesk: string (optional/nullable, 0..40)
+//      - timezone: string (required, 1..60)
+//      - coordinates: map { lat: number (-90..90), lng: number (-180..180) } (optional)
+//      - weeklyHours: list (optional, max 14 entries)
+//      - loungeMenu: list (optional, max 30 entries)
+//      - cancellationWindowHours: number (required, 0..168)
+//      - loyaltyPointsPerDollar: number (required, 0..100)
+//      - updatedAt: timestamp (required)
+//
+// 2. Collection: services/{serviceId}
+//    Access: Public read; Admin write.
+//    Fields:
+//      - studioId: string (required, 1..80)
+//      - category: string (required, enum: 'haircuts' | 'beard' | 'combos')
+//      - name: string (required, 1..120)
+//      - description: string (required, 1..1000)
+//      - priceCents: int (required, 0..1000000)
+//      - durationMinutes: int (required, 1..480)
+//      - tag: string | null (optional, 0..60)
+//      - badge: string | null (optional, 0..60)
+//      - isSignature: bool (required)
+//      - isVip: bool (required)
+//      - isActive: bool (required)
+//      - sortOrder: int (required, 0..10000)
+//      - steps: list (optional, max 20)
+//      - recommendedAddOnIds: list (optional, max 20)
+//      - recommendedBarberIds: list (optional, max 20)
+//      - createdAt: timestamp (optional, immutable if set)
+//      - updatedAt: timestamp (optional)
+//
+// 3. Collection: barbers/{barberId}
+//    Access: Public read; Admin write.
+//    Fields:
+//      - studioId: string (required, 1..80)
+//      - staffUid: string | null (optional, 1..128)
+//      - name: string (required, 1..100)
+//      - firstName: string (required, 1..60)
+//      - role: string (required, 1..80)
+//      - craftTitle: string (required, 1..80)
+//      - specialty: string (required, 1..120)
+//      - specialties: list (required, max 20)
+//      - bio: string (required, 1..1500)
+//      - experienceYears: number (required, 0..80)
+//      - cutsCompletedCount: int (required, 0..1000000)
+//      - ratingAvg: number (required, 0..5)
+//      - reviewCount: int (required, 0..1000000)
+//      - chairLabel: string (required, 1..100)
+//      - instagram: string | null (optional, 0..100)
+//      - avatarUrl: string (required, valid http/https URL, <= 2048)
+//      - bookingAvatarUrl: string | null (optional, valid URL, <= 2048)
+//      - apptAvatarUrl: string | null (optional, valid URL, <= 2048)
+//      - workingHours: map (optional, max 10 keys)
+//      - isActive: bool (required)
+//      - sortOrder: int (required, 0..10000)
+//      - createdAt: timestamp (optional, immutable if set)
+//      - updatedAt: timestamp (optional)
+//
+// 3a. Subcollection: barbers/{barberId}/reviews/{reviewId}
+//     Document ID (for patron create): must equal appointmentId (1 review per completed visit)
+//     Access: Public read; Verified patron create; Admin update; Admin or author delete.
+//     Fields:
+//       - userId: string (required, 1..128, immutable, == auth.uid on patron create)
+//       - appointmentId: string (required, 1..128, immutable, verified completed appointment for barberId)
+//       - authorDisplayName: string (required, 1..80)
+//       - rating: number (required, 1..5)
+//       - comment: string (required, 1..600)
+//       - verifiedVisit: bool (required, must be true on patron create)
+//       - createdAt: timestamp (required, immutable)
+//
+// 4. Collection: lookbook/{lookId}
+//    Access: Public read; Admin write.
+//    Fields:
+//      - studioId: string (required, 1..80)
+//      - title: string (required, 1..120)
+//      - subtitle: string | null (optional, 0..240)
+//      - category: string (required, enum: 'fades' | 'crops' | 'beard' | 'classic')
+//      - barberId: string (required, 1..80)
+//      - serviceId: string | null (optional, 0..80)
+//      - formula: string | null (optional, 0..600)
+//      - durationLabel: string | null (optional, 0..40)
+//      - imageUrl: string (required, valid URL, <= 2048)
+//      - isFeatured: bool (required)
+//      - sortOrder: int (required, 0..10000)
+//      - createdAt: timestamp (required, immutable)
+//      - updatedAt: timestamp (optional)
+//
+// 5. Collection: loyaltyRewards/{rewardId}
+//    Access: Public read; Admin write.
+//    Fields:
+//      - studioId: string (required, 1..80)
+//      - title: string (required, 1..120)
+//      - subtitle: string | null (optional, 0..300)
+//      - pointsCost: int (required, 1..1000000)
+//      - icon: string | null (optional, 0..60)
+//      - tag: string | null (optional, 0..60)
+//      - isActive: bool (required)
+//      - sortOrder: int (required, 0..10000)
+//      - createdAt: timestamp (optional, immutable if set)
+//      - updatedAt: timestamp (optional)
+//
+// 6. Collection: users/{uid} (Contains PII — strictly owner or admin read)
+//    Document ID: Firebase Auth UID
+//    Access: Owner or Admin read; Owner create (forced patron defaults) or Admin create;
+//            Owner constrained profile/preferences update or Admin update; Admin delete.
+//    Fields:
+//      - uid: string (required, == {uid}, immutable)
+//      - role: string (required, enum: 'patron' | 'barber' | 'admin', forced 'patron' on owner create, immutable for owner)
+//      - name: string (required, 1..100)
+//      - firstName: string (required, 1..60)
+//      - phone: string (required, 0..30)
+//      - email: string (required, '' or valid email <= 254)
+//      - avatarUrl: string | null (optional/nullable, valid URL <= 2048)
+//      - memberCode: string (required, 1..40, immutable for owner)
+//      - referralCode: string (required, 1..40, immutable for owner)
+//      - memberSince: string (required, 4..20, immutable for owner)
+//      - tier: string (required, 1..60, forced 'TIER I • FOUNDING VIP' on owner create, immutable for owner)
+//      - loyaltyPoints: int (required, 0..10000000, forced 0 on owner create, immutable for owner)
+//      - visitsCount: int (required, 0..100000, forced 0 on owner create, immutable for owner)
+//      - attendanceScore: number (required, 0..100, forced 100 on owner create, immutable for owner)
+//      - preferredBarberId: string | null (optional/nullable, 1..80)
+//      - preferences: map { smsAlerts: bool, calendarSync: bool, beveragePref: string (0..100) } (required)
+//      - barberFormula: map { fadeType, guardSize, topStyle, neckline, beardStyle, towelFinish, notes (<=500), updatedAt? } (required)
+//      - savedLookIds: list<string> (required, max 50 items)
+//      - createdAt: timestamp (required, immutable)
+//      - updatedAt: timestamp (required)
+//
+// 6a. Subcollection: users/{uid}/notifications/{notificationId}
+//     Access: Owner or Admin read; Admin create/delete; Owner update ONLY read: false -> true; Admin update.
+//     Fields: category, icon, title, body, read, actionLabel?, actionType?, actionTargetId?, createdAt
+//
+// 6b. Subcollection: users/{uid}/loyaltyLedger/{entryId}
+//     Access: Owner or Admin read; Admin create only; NEVER update or delete (immutable audit log).
+//     Fields: type, pointsDelta, balanceAfter, rewardId?, appointmentId?, description, createdAt
+//
+// 6c. Subcollection: users/{uid}/redeemedRewards/{redemptionId}
+//     Access: Owner or Admin read; Admin create/update (valid transitions only); NEVER delete.
+//     Fields: rewardId, title, pointsSpent, status, redeemedAt, usedAt?
+//
+// 7. Collection: appointments/{appointmentId} (Contains patron PII — strictly owner, assigned barber, or admin)
+//    Access: Owner, assigned barber (custom claim barberId), or Admin read;
+//            Authenticated patron create (confirmed + pay_in_studio);
+//            Patron owner constrained cancel OR reschedule/notes/calendarSync on 'confirmed' appointments;
+//            Assigned barber status/payment updates; Admin update/delete.
+//    Fields:
+//      - refCode, studioId, userId, patronName, patronPhone, barberId, barberName, barberRole,
+//        barberAvatarUrl?, serviceIds (1..6), servicesSnapshot (1..6), serviceTitle,
+//        totalPriceCents (>0), totalDurationMinutes (1..480), dateKey (YYYY-MM-DD), timeSlot,
+//        timeSlotLabel?, slotLockId, scheduledAt, status, paymentStatus, paymentMethod?,
+//        barberNotes (0..500), calendarSynced, cancelReason?, cancellationFeeWaived,
+//        cancelledAt?, createdAt, updatedAt
+//
+// 8. Collection: slotLocks/{slotLockId} (Zero-PII concurrency lock)
+//    Document ID: deterministic "{barberId}_{YYYY-MM-DD}_{HHmm}"
+//    Access: Any authenticated user read; Authenticated patron create (own userId, status 'booked') or Admin create;
+//            Admin-only update; Owner or Admin delete (release slot on cancel/reschedule).
+//    Fields: barberId, dateKey, timeSlot, appointmentId, userId, status ('booked' | 'blocked'), createdAt
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions — Authentication & Trusted RBAC
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Admin authority is derived EXCLUSIVELY from trusted Auth token custom claims.
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.get('role', '') == 'admin' ||
+        request.auth.token.get('admin', false) == true
+      );
+    }
+
+    function isBarber() {
+      return isAuthenticated() &&
+        request.auth.token.get('role', '') == 'barber';
+    }
+
+    // Matches custom claim `barberId` against a document's `barberId` (query-analyzer safe).
+    function isAssignedBarber(barberId) {
+      return isBarber() &&
+        request.auth.token.get('barberId', '') is string &&
+        request.auth.token.get('barberId', '') != '' &&
+        request.auth.token.get('barberId', '') == barberId;
+    }
+
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function barberExists(barberId) {
+      return exists(/databases/$(database)/documents/barbers/$(barberId));
+    }
+
+    // ===============================================================
+    // Helper Functions — Field, Type, Format & Immutability Validators
+    // ===============================================================
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        validString(data[field], minLen, maxLen);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidNullableUrl(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidUrl(data[field]);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string &&
+        dateKey.size() == 10 &&
+        dateKey.matches("^\\d{4}-\\d{2}-\\d{2}$");
+    }
+
+    function isValidSlotLockId(lockId) {
+      return lockId is string &&
+        lockId.size() >= 1 &&
+        lockId.size() <= 100 &&
+        lockId.matches("^[a-zA-Z0-9_-]{1,64}_\\d{4}-\\d{2}-\\d{2}_\\d{3,4}$");
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) || isValidList(data[field], maxSize);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    function isValidNullableTimestamp(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] is timestamp;
+    }
+
+    function isRecent(time) {
+      return time is timestamp &&
+        time > request.time - duration.value(5, 'm') &&
+        time <= request.time;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    // 1. Studio Validator
+    function isValidCoordinates(coords) {
+      return coords is map &&
+        coords.keys().hasOnly(['lat', 'lng']) &&
+        coords.keys().hasAll(['lat', 'lng']) &&
+        coords.lat is number && coords.lat >= -90 && coords.lat <= 90 &&
+        coords.lng is number && coords.lng >= -180 && coords.lng <= 180;
+    }
+
+    function isValidStudio(data) {
+      return hasOnlyAllowedFields(data, [
+          'name', 'address', 'city', 'state', 'zip', 'phone', 'smsDesk',
+          'timezone', 'coordinates', 'weeklyHours', 'loungeMenu',
+          'cancellationWindowHours', 'loyaltyPointsPerDollar', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'name', 'address', 'city', 'state', 'zip', 'phone', 'timezone',
+          'cancellationWindowHours', 'loyaltyPointsPerDollar', 'updatedAt'
+        ]) &&
+        validString(data.name, 1, 120) &&
+        validString(data.address, 1, 200) &&
+        validString(data.city, 1, 80) &&
+        validString(data.state, 1, 40) &&
+        validString(data.zip, 1, 20) &&
+        validString(data.phone, 1, 40) &&
+        isValidNullableString(data, 'smsDesk', 0, 40) &&
+        validString(data.timezone, 1, 60) &&
+        (!('coordinates' in data) || isValidCoordinates(data.coordinates)) &&
+        isValidOptionalList(data, 'weeklyHours', 14) &&
+        isValidOptionalList(data, 'loungeMenu', 30) &&
+        data.cancellationWindowHours is number &&
+        data.cancellationWindowHours >= 0 && data.cancellationWindowHours <= 168 &&
+        data.loyaltyPointsPerDollar is number &&
+        data.loyaltyPointsPerDollar >= 0 && data.loyaltyPointsPerDollar <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    // 2. Service Validator
+    function isValidService(data) {
+      return hasOnlyAllowedFields(data, [
+          'studioId', 'category', 'name', 'description', 'priceCents',
+          'durationMinutes', 'tag', 'badge', 'isSignature', 'isVip',
+          'isActive', 'sortOrder', 'steps', 'recommendedAddOnIds',
+          'recommendedBarberIds', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'studioId', 'category', 'name', 'description', 'priceCents',
+          'durationMinutes', 'isSignature', 'isVip', 'isActive', 'sortOrder'
+        ]) &&
+        validString(data.studioId, 1, 80) &&
+        data.category in ['haircuts', 'beard', 'combos'] &&
+        validString(data.name, 1, 120) &&
+        validString(data.description, 1, 1000) &&
+        data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 1000000 &&
+        data.durationMinutes is int && data.durationMinutes > 0 && data.durationMinutes <= 480 &&
+        isValidNullableString(data, 'tag', 0, 60) &&
+        isValidNullableString(data, 'badge', 0, 60) &&
+        data.isSignature is bool &&
+        data.isVip is bool &&
+        data.isActive is bool &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        isValidOptionalList(data, 'steps', 20) &&
+        isValidOptionalList(data, 'recommendedAddOnIds', 20) &&
+        isValidOptionalList(data, 'recommendedBarberIds', 20) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // 3. Barber Validator
+    function isValidBarber(data) {
+      return hasOnlyAllowedFields(data, [
+          'studioId', 'staffUid', 'name', 'firstName', 'role', 'craftTitle',
+          'specialty', 'specialties', 'bio', 'experienceYears',
+          'cutsCompletedCount', 'ratingAvg', 'reviewCount', 'chairLabel',
+          'instagram', 'avatarUrl', 'bookingAvatarUrl', 'apptAvatarUrl',
+          'workingHours', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'studioId', 'name', 'firstName', 'role', 'craftTitle', 'specialty',
+          'specialties', 'bio', 'experienceYears', 'cutsCompletedCount',
+          'ratingAvg', 'reviewCount', 'chairLabel', 'avatarUrl',
+          'isActive', 'sortOrder'
+        ]) &&
+        validString(data.studioId, 1, 80) &&
+        isValidNullableString(data, 'staffUid', 1, 128) &&
+        validString(data.name, 1, 100) &&
+        validString(data.firstName, 1, 60) &&
+        validString(data.role, 1, 80) &&
+        validString(data.craftTitle, 1, 80) &&
+        validString(data.specialty, 1, 120) &&
+        isValidList(data.specialties, 20) &&
+        validString(data.bio, 1, 1500) &&
+        data.experienceYears is number && data.experienceYears >= 0 && data.experienceYears <= 80 &&
+        data.cutsCompletedCount is int && data.cutsCompletedCount >= 0 && data.cutsCompletedCount <= 1000000 &&
+        data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5 &&
+        data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
+        validString(data.chairLabel, 1, 100) &&
+        isValidNullableString(data, 'instagram', 0, 100) &&
+        isValidUrl(data.avatarUrl) &&
+        isValidNullableUrl(data, 'bookingAvatarUrl') &&
+        isValidNullableUrl(data, 'apptAvatarUrl') &&
+        (!('workingHours' in data) || (data.workingHours is map && data.workingHours.keys().size() <= 10)) &&
+        data.isActive is bool &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // 3a. Barber Review Validator & Verified Appointment Check
+    function isValidReview(data) {
+      return hasOnlyAllowedFields(data, [
+          'userId', 'appointmentId', 'authorDisplayName',
+          'rating', 'comment', 'verifiedVisit', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'userId', 'appointmentId', 'authorDisplayName',
+          'rating', 'comment', 'verifiedVisit', 'createdAt'
+        ]) &&
+        validString(data.userId, 1, 128) &&
+        validString(data.appointmentId, 1, 128) &&
+        validString(data.authorDisplayName, 1, 80) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        validString(data.comment, 1, 600) &&
+        data.verifiedVisit is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function hasVerifiedCompletedAppointment(barberId, appointmentId) {
+      let apptPath = /databases/$(database)/documents/appointments/$(appointmentId);
+      return exists(apptPath) &&
+        get(apptPath).data.userId == request.auth.uid &&
+        get(apptPath).data.barberId == barberId &&
+        get(apptPath).data.status == 'completed';
+    }
+
+    // 4. Lookbook Validator
+    function isValidLookbookItem(data) {
+      return hasOnlyAllowedFields(data, [
+          'studioId', 'title', 'subtitle', 'category', 'barberId',
+          'serviceId', 'formula', 'durationLabel', 'imageUrl',
+          'isFeatured', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'studioId', 'title', 'category', 'barberId',
+          'imageUrl', 'isFeatured', 'sortOrder', 'createdAt'
+        ]) &&
+        validString(data.studioId, 1, 80) &&
+        validString(data.title, 1, 120) &&
+        isValidNullableString(data, 'subtitle', 0, 240) &&
+        data.category in ['fades', 'crops', 'beard', 'classic'] &&
+        validString(data.barberId, 1, 80) &&
+        isValidNullableString(data, 'serviceId', 0, 80) &&
+        isValidNullableString(data, 'formula', 0, 600) &&
+        isValidNullableString(data, 'durationLabel', 0, 40) &&
+        isValidUrl(data.imageUrl) &&
+        data.isFeatured is bool &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.createdAt is timestamp &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // 5. Loyalty Reward Validator
+    function isValidLoyaltyReward(data) {
+      return hasOnlyAllowedFields(data, [
+          'studioId', 'title', 'subtitle', 'pointsCost', 'icon',
+          'tag', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'studioId', 'title', 'pointsCost', 'isActive', 'sortOrder'
+        ]) &&
+        validString(data.studioId, 1, 80) &&
+        validString(data.title, 1, 120) &&
+        isValidNullableString(data, 'subtitle', 0, 300) &&
+        data.pointsCost is int && data.pointsCost > 0 && data.pointsCost <= 1000000 &&
+        isValidNullableString(data, 'icon', 0, 60) &&
+        isValidNullableString(data, 'tag', 0, 60) &&
+        data.isActive is bool &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // 6. User Profile Validator
+    function isValidUserPreferences(prefs) {
+      return prefs is map &&
+        prefs.keys().hasOnly(['smsAlerts', 'calendarSync', 'beveragePref']) &&
+        prefs.keys().hasAll(['smsAlerts', 'calendarSync', 'beveragePref']) &&
+        prefs.smsAlerts is bool &&
+        prefs.calendarSync is bool &&
+        validString(prefs.beveragePref, 0, 100);
+    }
+
+    function isValidBarberFormula(formula) {
+      return formula is map &&
+        formula.keys().hasOnly([
+          'fadeType', 'guardSize', 'topStyle', 'neckline',
+          'beardStyle', 'towelFinish', 'notes', 'updatedAt'
+        ]) &&
+        formula.keys().hasAll([
+          'fadeType', 'guardSize', 'topStyle', 'neckline',
+          'beardStyle', 'towelFinish', 'notes'
+        ]) &&
+        validString(formula.fadeType, 0, 100) &&
+        validString(formula.guardSize, 0, 60) &&
+        validString(formula.topStyle, 0, 100) &&
+        validString(formula.neckline, 0, 100) &&
+        validString(formula.beardStyle, 0, 100) &&
+        validString(formula.towelFinish, 0, 100) &&
+        validString(formula.notes, 0, 500) &&
+        isValidNullableTimestamp(formula, 'updatedAt');
+    }
+
+    function isValidSavedLookIds(lookIds) {
+      return lookIds is list &&
+        lookIds.size() <= 50 &&
+        (lookIds.size() == 0 || (
+          validString(lookIds[0], 1, 80) &&
+          validString(lookIds[lookIds.size() - 1], 1, 80)
+        ));
+    }
+
+    function isValidUser(data, uid) {
+      return hasOnlyAllowedFields(data, [
+          'uid', 'role', 'name', 'firstName', 'phone', 'email', 'avatarUrl',
+          'memberCode', 'referralCode', 'memberSince', 'tier',
+          'loyaltyPoints', 'visitsCount', 'attendanceScore',
+          'preferredBarberId', 'preferences', 'barberFormula',
+          'savedLookIds', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'uid', 'role', 'name', 'firstName', 'phone', 'email',
+          'memberCode', 'referralCode', 'memberSince', 'tier',
+          'loyaltyPoints', 'visitsCount', 'attendanceScore',
+          'preferences', 'barberFormula', 'savedLookIds',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == uid &&
+        data.role in ['patron', 'barber', 'admin'] &&
+        validString(data.name, 1, 100) &&
+        validString(data.firstName, 1, 60) &&
+        validString(data.phone, 0, 30) &&
+        (data.email == '' || isValidEmail(data.email)) &&
+        isValidNullableUrl(data, 'avatarUrl') &&
+        validString(data.memberCode, 1, 40) &&
+        validString(data.referralCode, 1, 40) &&
+        validString(data.memberSince, 4, 20) &&
+        validString(data.tier, 1, 60) &&
+        data.loyaltyPoints is int && data.loyaltyPoints >= 0 && data.loyaltyPoints <= 10000000 &&
+        data.visitsCount is int && data.visitsCount >= 0 && data.visitsCount <= 100000 &&
+        data.attendanceScore is number && data.attendanceScore >= 0 && data.attendanceScore <= 100 &&
+        isValidNullableString(data, 'preferredBarberId', 1, 80) &&
+        isValidUserPreferences(data.preferences) &&
+        isValidBarberFormula(data.barberFormula) &&
+        isValidSavedLookIds(data.savedLookIds) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isOwnerCreatingDefaultPatron(data, uid) {
+      return isOwner(uid) &&
+        uidUnchanged() &&
+        data.role == 'patron' &&
+        data.loyaltyPoints == 0 &&
+        data.visitsCount == 0 &&
+        data.attendanceScore == 100 &&
+        data.tier == 'TIER I • FOUNDING VIP' &&
+        isRecent(data.createdAt) &&
+        isRecent(data.updatedAt);
+    }
+
+    function isOwnerSafeProfileUpdate(uid) {
+      return isOwner(uid) &&
+        uidNotModified() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'firstName', 'phone', 'email', 'avatarUrl',
+          'preferredBarberId', 'preferences', 'barberFormula',
+          'savedLookIds', 'updatedAt'
+        ]) &&
+        areImmutableFieldsUnchanged([
+          'uid', 'role', 'loyaltyPoints', 'visitsCount', 'attendanceScore',
+          'tier', 'memberCode', 'referralCode', 'memberSince', 'createdAt'
+        ]) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedAt']) ||
+          isRecent(request.resource.data.updatedAt)
+        );
+    }
+
+    // 6a. User Notification Validator
+    function isValidNotification(data) {
+      return hasOnlyAllowedFields(data, [
+          'category', 'icon', 'title', 'body', 'read',
+          'actionLabel', 'actionType', 'actionTargetId', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'category', 'icon', 'title', 'body', 'read', 'createdAt'
+        ]) &&
+        data.category in ['bookings', 'vip', 'system'] &&
+        validString(data.icon, 1, 60) &&
+        validString(data.title, 1, 140) &&
+        validString(data.body, 1, 600) &&
+        data.read is bool &&
+        isValidNullableString(data, 'actionLabel', 0, 60) &&
+        isValidNullableString(data, 'actionType', 0, 60) &&
+        isValidNullableString(data, 'actionTargetId', 0, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    // 6b. Loyalty Ledger Entry Validator
+    function isValidLoyaltyLedgerEntry(data) {
+      return hasOnlyAllowedFields(data, [
+          'type', 'pointsDelta', 'balanceAfter', 'rewardId',
+          'appointmentId', 'description', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'type', 'pointsDelta', 'balanceAfter', 'description', 'createdAt'
+        ]) &&
+        data.type in ['earn', 'redeem', 'referral_bonus', 'adjustment'] &&
+        data.pointsDelta is int &&
+        data.pointsDelta != 0 &&
+        data.pointsDelta >= -1000000 && data.pointsDelta <= 1000000 &&
+        data.balanceAfter is int &&
+        data.balanceAfter >= 0 && data.balanceAfter <= 10000000 &&
+        isValidNullableString(data, 'rewardId', 1, 80) &&
+        isValidNullableString(data, 'appointmentId', 1, 128) &&
+        validString(data.description, 1, 240) &&
+        data.createdAt is timestamp;
+    }
+
+    // 6c. Redeemed Reward Validator
+    function isValidRedeemedReward(data) {
+      return hasOnlyAllowedFields(data, [
+          'rewardId', 'title', 'pointsSpent', 'status', 'redeemedAt', 'usedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'rewardId', 'title', 'pointsSpent', 'status', 'redeemedAt'
+        ]) &&
+        validString(data.rewardId, 1, 80) &&
+        validString(data.title, 1, 120) &&
+        data.pointsSpent is int && data.pointsSpent > 0 && data.pointsSpent <= 1000000 &&
+        data.status in ['active', 'used', 'expired'] &&
+        data.redeemedAt is timestamp &&
+        isValidNullableTimestamp(data, 'usedAt');
+    }
+
+    function isValidRewardStatusTransition(prevStatus, nextStatus) {
+      return prevStatus == nextStatus ||
+        (prevStatus == 'active' && nextStatus in ['used', 'expired']);
+    }
+
+    // 7. Appointment Validators (Deep Array Inspection for 1..6 services)
+    function isValidServiceIds(ids) {
+      return ids is list &&
+        ids.size() >= 1 && ids.size() <= 6 &&
+        validString(ids[0], 1, 80) &&
+        (ids.size() < 2 || validString(ids[1], 1, 80)) &&
+        (ids.size() < 3 || validString(ids[2], 1, 80)) &&
+        (ids.size() < 4 || validString(ids[3], 1, 80)) &&
+        (ids.size() < 5 || validString(ids[4], 1, 80)) &&
+        (ids.size() < 6 || validString(ids[5], 1, 80));
+    }
+
+    function isValidServiceSnapshotItem(item) {
+      return item is map &&
+        item.keys().hasOnly(['id', 'name', 'priceCents', 'durationMinutes']) &&
+        item.keys().hasAll(['id', 'name', 'priceCents', 'durationMinutes']) &&
+        validString(item.id, 1, 80) &&
+        validString(item.name, 1, 120) &&
+        item.priceCents is int && item.priceCents >= 0 && item.priceCents <= 1000000 &&
+        item.durationMinutes is int && item.durationMinutes > 0 && item.durationMinutes <= 480;
+    }
+
+    function isValidServicesSnapshot(items) {
+      return items is list &&
+        items.size() >= 1 && items.size() <= 6 &&
+        isValidServiceSnapshotItem(items[0]) &&
+        (items.size() < 2 || isValidServiceSnapshotItem(items[1])) &&
+        (items.size() < 3 || isValidServiceSnapshotItem(items[2])) &&
+        (items.size() < 4 || isValidServiceSnapshotItem(items[3])) &&
+        (items.size() < 5 || isValidServiceSnapshotItem(items[4])) &&
+        (items.size() < 6 || isValidServiceSnapshotItem(items[5]));
+    }
+
+    function isValidAppointment(data) {
+      return hasOnlyAllowedFields(data, [
+          'refCode', 'studioId', 'userId', 'patronName', 'patronPhone',
+          'barberId', 'barberName', 'barberRole', 'barberAvatarUrl',
+          'serviceIds', 'servicesSnapshot', 'serviceTitle',
+          'totalPriceCents', 'totalDurationMinutes',
+          'dateKey', 'timeSlot', 'timeSlotLabel', 'slotLockId', 'scheduledAt',
+          'status', 'paymentStatus', 'paymentMethod',
+          'barberNotes', 'calendarSynced',
+          'cancelReason', 'cancellationFeeWaived', 'cancelledAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'refCode', 'studioId', 'userId', 'patronName', 'patronPhone',
+          'barberId', 'barberName', 'barberRole',
+          'serviceIds', 'servicesSnapshot', 'serviceTitle',
+          'totalPriceCents', 'totalDurationMinutes',
+          'dateKey', 'timeSlot', 'slotLockId', 'scheduledAt',
+          'status', 'paymentStatus', 'barberNotes',
+          'calendarSynced', 'cancellationFeeWaived',
+          'createdAt', 'updatedAt'
+        ]) &&
+        validString(data.refCode, 1, 30) &&
+        validString(data.studioId, 1, 80) &&
+        validString(data.userId, 1, 128) &&
+        validString(data.patronName, 1, 100) &&
+        validString(data.patronPhone, 0, 30) &&
+        validString(data.barberId, 1, 80) &&
+        validString(data.barberName, 1, 100) &&
+        validString(data.barberRole, 1, 80) &&
+        isValidNullableUrl(data, 'barberAvatarUrl') &&
+        isValidServiceIds(data.serviceIds) &&
+        isValidServicesSnapshot(data.servicesSnapshot) &&
+        data.serviceIds.size() == data.servicesSnapshot.size() &&
+        validString(data.serviceTitle, 1, 240) &&
+        data.totalPriceCents is int && data.totalPriceCents > 0 && data.totalPriceCents <= 1000000 &&
+        data.totalDurationMinutes is int && data.totalDurationMinutes > 0 && data.totalDurationMinutes <= 480 &&
+        isValidDateKey(data.dateKey) &&
+        validString(data.timeSlot, 1, 16) &&
+        isValidNullableString(data, 'timeSlotLabel', 1, 20) &&
+        isValidSlotLockId(data.slotLockId) &&
+        data.scheduledAt is timestamp &&
+        data.status in ['confirmed', 'completed', 'cancelled', 'no_show'] &&
+        data.paymentStatus in ['pay_in_studio', 'paid', 'refunded'] &&
+        isValidNullableString(data, 'paymentMethod', 1, 60) &&
+        validString(data.barberNotes, 0, 500) &&
+        data.calendarSynced is bool &&
+        isValidNullableString(data, 'cancelReason', 0, 300) &&
+        data.cancellationFeeWaived is bool &&
+        isValidNullableTimestamp(data, 'cancelledAt') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isPatronCreatingAppointment(data) {
+      return isAuthenticated() &&
+        data.userId == request.auth.uid &&
+        data.status == 'confirmed' &&
+        data.paymentStatus == 'pay_in_studio' &&
+        (!('paymentMethod' in data) || data.paymentMethod == null) &&
+        (!('cancelledAt' in data) || data.cancelledAt == null) &&
+        (!('cancelReason' in data) || data.cancelReason == null) &&
+        isRecent(data.createdAt) &&
+        isRecent(data.updatedAt);
+    }
+
+    function isPatronCancellingAppointment() {
+      return isDocOwner() &&
+        resource.data.status == 'confirmed' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'cancelledAt', 'cancelReason', 'cancellationFeeWaived', 'updatedAt'
+        ]) &&
+        request.resource.data.status == 'cancelled' &&
+        request.resource.data.cancelledAt is timestamp &&
+        isRecent(request.resource.data.cancelledAt) &&
+        isRecent(request.resource.data.updatedAt);
+    }
+
+    function isPatronModifyingConfirmedAppointment() {
+      return isDocOwner() &&
+        resource.data.status == 'confirmed' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'dateKey', 'timeSlot', 'timeSlotLabel', 'slotLockId',
+          'scheduledAt', 'calendarSynced', 'barberNotes', 'updatedAt'
+        ]) &&
+        request.resource.data.status == 'confirmed' &&
+        areImmutableFieldsUnchanged([
+          'userId', 'studioId', 'refCode', 'barberId', 'serviceIds',
+          'servicesSnapshot', 'totalPriceCents', 'totalDurationMinutes',
+          'paymentStatus', 'paymentMethod', 'createdAt'
+        ]) &&
+        isRecent(request.resource.data.updatedAt);
+    }
+
+    function isAssignedBarberUpdatingAppointment() {
+      return isAssignedBarber(resource.data.barberId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'paymentStatus', 'paymentMethod',
+          'cancelledAt', 'cancelReason', 'updatedAt'
+        ]) &&
+        areImmutableFieldsUnchanged([
+          'userId', 'studioId', 'refCode', 'barberId', 'serviceIds',
+          'servicesSnapshot', 'totalPriceCents', 'totalDurationMinutes', 'createdAt'
+        ]) &&
+        // Barbers may transition confirmed -> any status, or update payment on current status
+        (
+          resource.data.status == 'confirmed' ||
+          request.resource.data.status == resource.data.status
+        ) &&
+        isRecent(request.resource.data.updatedAt);
+    }
+
+    // 8. Slot Lock Validator
+    function isValidSlotLock(data, slotLockId) {
+      return isValidSlotLockId(slotLockId) &&
+        hasOnlyAllowedFields(data, [
+          'barberId', 'dateKey', 'timeSlot',
+          'appointmentId', 'userId', 'status', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'barberId', 'dateKey', 'timeSlot',
+          'appointmentId', 'userId', 'status', 'createdAt'
+        ]) &&
+        data.barberId is string &&
+        data.barberId.matches("^[a-zA-Z0-9_-]{1,64}$") &&
+        isValidDateKey(data.dateKey) &&
+        slotLockId.matches("^" + data.barberId.lower() + "_" + data.dateKey + "_\\d{3,4}$") &&
+        validString(data.timeSlot, 1, 16) &&
+        validString(data.appointmentId, 1, 128) &&
+        validString(data.userId, 1, 128) &&
+        data.status in ['booked', 'blocked'] &&
+        data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Match Rules
+    // ===============================================================
+
+    // 1. Public Catalog: Studios (Guest & Unauthenticated Browsing Enabled)
+    match /studios/{studioId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidStudio(request.resource.data);
+      allow update: if isAdmin() && isValidStudio(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 2. Public Catalog: Services Menu
+    match /services/{serviceId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidService(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidService(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 3. Public Catalog: Master Barbers & Verified Reviews
+    match /barbers/{barberId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidBarber(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidBarber(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+
+      match /reviews/{reviewId} {
+        allow read: if true;
+
+        // Verified patron create: deterministic reviewId == appointmentId enforces max 1 review per completed visit
+        allow create: if isValidReview(request.resource.data) &&
+          barberExists(barberId) && (
+            isAdmin() || (
+              isAuthenticated() &&
+              request.resource.data.userId == request.auth.uid &&
+              request.resource.data.verifiedVisit == true &&
+              reviewId == request.resource.data.appointmentId &&
+              isRecent(request.resource.data.createdAt) &&
+              hasVerifiedCompletedAppointment(barberId, request.resource.data.appointmentId)
+            )
+          );
+
+        allow update: if isAdmin() &&
+          isValidReview(request.resource.data) &&
+          areImmutableFieldsUnchanged(['userId', 'appointmentId', 'createdAt']);
+
+        allow delete: if isAdmin() || isDocOwner();
+      }
+    }
+
+    // 4. Public Catalog: Lookbook Gallery
+    match /lookbook/{lookId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidLookbookItem(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidLookbookItem(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 5. Public Catalog: Loyalty Rewards
+    match /loyaltyRewards/{rewardId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidLoyaltyReward(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidLoyaltyReward(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 6. Private Patron Profiles & Subcollections (Contains PII)
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isValidUser(request.resource.data, uid) && (
+        isOwnerCreatingDefaultPatron(request.resource.data, uid) ||
+        isAdmin()
+      );
+
+      allow update: if isValidUser(request.resource.data, uid) && (
+        isOwnerSafeProfileUpdate(uid) ||
+        (isAdmin() && areImmutableFieldsUnchanged(['uid', 'createdAt']))
+      );
+
+      allow delete: if isAdmin();
+
+      // 6a. Patron Notifications
+      match /notifications/{notificationId} {
+        allow read: if isOwner(uid) || isAdmin();
+
+        allow create: if isAdmin() &&
+          userExists(uid) &&
+          isValidNotification(request.resource.data);
+
+        allow update: if isValidNotification(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']) && (
+            isAdmin() || (
+              isOwner(uid) &&
+              userExists(uid) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+              resource.data.read == false &&
+              request.resource.data.read == true
+            )
+          );
+
+        allow delete: if isAdmin();
+      }
+
+      // 6b. Immutable Append-Only Loyalty Ledger
+      match /loyaltyLedger/{entryId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isAdmin() &&
+          userExists(uid) &&
+          isValidLoyaltyLedgerEntry(request.resource.data);
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // 6c. Redeemed VIP Rewards
+      match /redeemedRewards/{redemptionId} {
+        allow read: if isOwner(uid) || isAdmin();
+
+        allow create: if isAdmin() &&
+          userExists(uid) &&
+          isValidRedeemedReward(request.resource.data) &&
+          request.resource.data.status == 'active';
+
+        allow update: if isAdmin() &&
+          isValidRedeemedReward(request.resource.data) &&
+          areImmutableFieldsUnchanged(['rewardId', 'title', 'pointsSpent', 'redeemedAt']) &&
+          isValidRewardStatusTransition(resource.data.status, request.resource.data.status);
+
+        allow delete: if false;
+      }
+    }
+
+    // 7. Private Appointments
+    match /appointments/{appointmentId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        isAssignedBarber(resource.data.barberId) ||
+        isAdmin()
+      );
+
+      allow create: if isValidAppointment(request.resource.data) && (
+        isPatronCreatingAppointment(request.resource.data) ||
+        isAdmin()
+      );
+
+      allow update: if isValidAppointment(request.resource.data) && (
+        isPatronCancellingAppointment() ||
+        isPatronModifyingConfirmedAppointment() ||
+        isAssignedBarberUpdatingAppointment() ||
+        (isAdmin() && areImmutableFieldsUnchanged(['userId', 'refCode', 'createdAt']))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 8. Zero-PII Anti-Double-Booking Concurrency Locks
+    match /slotLocks/{slotLockId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isValidSlotLock(request.resource.data, slotLockId) && (
+        isAdmin() || (
+          isAuthenticated() &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.status == 'booked' &&
+          isRecent(request.resource.data.createdAt)
+        )
+      );
+
+      allow update: if isAdmin() &&
+        isValidSlotLock(request.resource.data, slotLockId) &&
+        areImmutableFieldsUnchanged(['barberId', 'dateKey', 'timeSlot', 'createdAt']);
+
+      allow delete: if isAdmin() || isDocOwner();
+    }
+
+    // ===============================================================
+    // Default Deny Fallback
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
