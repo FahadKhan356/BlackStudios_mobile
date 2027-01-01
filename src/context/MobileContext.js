@@ -11,6 +11,11 @@ import {
 } from '../data/mobileData';
 import { fetchStudioCatalog } from '../services/catalogService';
 import {
+  buildUpcomingDays,
+  createAtomicBooking,
+  subscribeLockedSlots,
+} from '../services/bookingService';
+import {
   ensurePatronProfile,
   loginAsVipGuest,
   loginPatronWithEmail,
@@ -55,14 +60,16 @@ export function MobileProvider({ children }) {
   const [loyaltyRewards, setLoyaltyRewards] = useState(LOYALTY_REWARDS);
 
   // Booking wizard state
+  const [upcomingDays] = useState(() => buildUpcomingDays(7));
   const [selectedServiceIds, setSelectedServiceIds] = useState(['h3', 'b1']);
   const [selectedBarberId, setSelectedBarberId] = useState('mateo');
-  const [selectedDateObj, setSelectedDateObj] = useState({
-    dayName: 'Tue',
-    dayNum: '15',
-    fullLabel: 'Tue, Oct 15',
+  const [selectedDateObj, setSelectedDateObj] = useState(() => {
+    const days = buildUpcomingDays(7);
+    return days.find((d) => !d.closed) || days[0];
   });
   const [selectedTimeSlot, setSelectedTimeSlot] = useState('02:00 PM');
+  const [bookedSlotsSet, setBookedSlotsSet] = useState(() => new Set());
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [barberNotes, setBarberNotes] = useState(
     'High skin fade, keep length on top'
   );
@@ -190,6 +197,21 @@ export function MobileProvider({ children }) {
   useEffect(() => {
     refreshCatalog();
   }, []);
+
+  // Subscribe to live slotLocks for selected barber + date when signed in
+  useEffect(() => {
+    if (!authUser || !selectedBarberId || !selectedDateObj?.dateKey) {
+      setBookedSlotsSet(new Set());
+      return () => {};
+    }
+    const unsub = subscribeLockedSlots(
+      selectedBarberId,
+      selectedDateObj.dateKey,
+      (lockedSet) => setBookedSlotsSet(lockedSet),
+      () => setBookedSlotsSet(new Set())
+    );
+    return () => unsub();
+  }, [authUser, selectedBarberId, selectedDateObj?.dateKey]);
 
   // Subscribe to Firebase Auth state on app boot
   useEffect(() => {
@@ -338,39 +360,48 @@ export function MobileProvider({ children }) {
   const currentBarber =
     barbers.find((b) => b.id === selectedBarberId) || barbers[0];
 
-  const confirmBooking = () => {
-    const serviceTitle = effectiveServices.map((s) => s.name).join(' + ');
-    const refNumber = `#BLS-${Math.floor(8100 + Math.random() * 1800)}`;
-    const newUpcoming = {
-      id: `up-${Date.now()}`,
-      refCode: refNumber,
-      timingBadge: selectedDateObj.fullLabel,
-      timingIcon: 'schedule',
-      isPrimaryTiming: true,
-      status: 'Confirmed',
-      barberRole: currentBarber.role,
-      barberCraftTitle: currentBarber.craftTitle,
-      barberRating: currentBarber.rating,
-      barberName: currentBarber.name,
-      barberId: currentBarber.id,
-      avatar: currentBarber.apptAvatar,
-      serviceTitle,
-      dateTimeText: `${selectedDateObj.fullLabel}, 2024 • ${selectedTimeSlot}`,
-      durationText: `${totalDuration} mins`,
-      locationTitle: 'BlackLine Studios Flagship',
-      locationSub: '1214 Babcock Rd, San Antonio, TX 78201',
-      price: `$${totalPrice.toFixed(2)}`,
-      primaryCard: true,
-    };
+  const confirmBooking = async () => {
+    if (bookingSubmitting) return;
+    setBookingSubmitting(true);
+    try {
+      let activeUser = authUser;
+      if (!activeUser) {
+        const guest = await loginAsVipGuest();
+        activeUser = guest.user;
+        applyFirestoreProfile(guest.profile);
+      }
 
-    setAppointments((prev) => ({
-      ...prev,
-      upcoming: [newUpcoming, ...prev.upcoming],
-    }));
-    setLastBooking(newUpcoming);
-    setLoyaltyPoints((pts) => pts + Math.round(totalPrice));
-    showToast(`Confirmed: ${refNumber}`);
-    setScreenStack([{ name: 'booking-success', params: { booking: newUpcoming } }]);
+      const createdBooking = await createAtomicBooking({
+        userId: activeUser.uid,
+        patronName: userProfile.name,
+        patronPhone: userProfile.phone,
+        barber: currentBarber,
+        services: effectiveServices,
+        dateKey: selectedDateObj.dateKey,
+        dateFullLabel: selectedDateObj.fullLabel,
+        timeSlotLabel: selectedTimeSlot,
+        barberNotes,
+      });
+
+      setAppointments((prev) => ({
+        ...prev,
+        upcoming: [createdBooking, ...prev.upcoming],
+      }));
+      setLastBooking(createdBooking);
+      showToast(`Confirmed: ${createdBooking.refCode}`, 'verified');
+      setScreenStack([
+        { name: 'booking-success', params: { booking: createdBooking } },
+      ]);
+      return true;
+    } catch (err) {
+      showToast(
+        err?.message || 'Unable to lock slot right now. Please try another time.',
+        'error-outline'
+      );
+      return false;
+    } finally {
+      setBookingSubmitting(false);
+    }
   };
 
   const cancelUpcomingAppointment = (apptId) => {
@@ -497,8 +528,11 @@ export function MobileProvider({ children }) {
         totalDuration,
         selectedDateObj,
         setSelectedDateObj,
+        upcomingDays,
         selectedTimeSlot,
         setSelectedTimeSlot,
+        bookedSlotsSet,
+        bookingSubmitting,
         barberNotes,
         setBarberNotes,
         appointments,

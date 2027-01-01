@@ -8,10 +8,12 @@ import {
   Image,
   TextInput,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS } from '../theme/obsidianTheme';
 import { ALL_MOBILE_SERVICES, MOBILE_BARBERS } from '../data/mobileData';
+import { to24HourSlot } from '../db/firestoreSchema';
 import { useMobile } from '../context/MobileContext';
 
 const DAYS_LIST = [
@@ -54,10 +56,14 @@ export default function BookAppointmentScreen() {
     setSelectedBarberId,
     selectedDateObj,
     setSelectedDateObj,
+    upcomingDays,
     selectedTimeSlot,
     setSelectedTimeSlot,
+    bookedSlotsSet,
+    bookingSubmitting,
     barberNotes,
     setBarberNotes,
+    userProfile,
     confirmBooking,
     services,
     barbers,
@@ -67,6 +73,10 @@ export default function BookAppointmentScreen() {
   const [barberPickerOpen, setBarberPickerOpen] = useState(false);
   const [servicePickerOpen, setServicePickerOpen] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+
+  const daysToRender = upcomingDays && upcomingDays.length > 0 ? upcomingDays : DAYS_LIST;
+  const isSlotTaken = (slot) =>
+    slot.locked || (bookedSlotsSet && bookedSlotsSet.has(to24HourSlot(slot.time)));
 
   const serviceSummaryTitle = effectiveServices.map((s) => s.name).join(' + ');
 
@@ -187,7 +197,9 @@ export default function BookAppointmentScreen() {
           <View style={styles.dateHeaderLeft}>
             <Text style={styles.sectionTitle}>Select Date</Text>
             <View style={styles.monthPill}>
-              <Text style={styles.monthPillText}>October 2024</Text>
+              <Text style={styles.monthPillText}>
+                {selectedDateObj.monthYearLabel || 'Upcoming Week'}
+              </Text>
             </View>
           </View>
           <View style={styles.weekArrowsRow}>
@@ -219,8 +231,10 @@ export default function BookAppointmentScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.daysScrollRow}
         >
-          {DAYS_LIST.map((d) => {
-            const isSelected = selectedDateObj.dayNum === d.dayNum;
+          {daysToRender.map((d) => {
+            const isSelected = selectedDateObj.dateKey
+              ? selectedDateObj.dateKey === d.dateKey
+              : selectedDateObj.dayNum === d.dayNum;
             if (d.closed) {
               return (
                 <View key={d.dayNum} style={styles.dayCardClosed}>
@@ -287,7 +301,7 @@ export default function BookAppointmentScreen() {
           <View style={styles.slotsGrid}>
             {MORNING_SLOTS.map((slot) => {
               const isSelected = selectedTimeSlot === slot.time;
-              if (slot.locked) {
+              if (isSlotTaken(slot)) {
                 return (
                   <View key={slot.time} style={styles.slotChipLocked}>
                     <Text style={styles.slotChipTextLocked}>{slot.time}</Text>
@@ -334,7 +348,7 @@ export default function BookAppointmentScreen() {
           <View style={styles.slotsGrid}>
             {AFTERNOON_SLOTS.map((slot) => {
               const isSelected = selectedTimeSlot === slot.time;
-              if (slot.locked) {
+              if (isSlotTaken(slot)) {
                 return (
                   <View key={slot.time} style={styles.slotChipLocked}>
                     <Text style={styles.slotChipTextLocked}>{slot.time}</Text>
@@ -381,6 +395,19 @@ export default function BookAppointmentScreen() {
           <View style={styles.slotsGrid}>
             {EVENING_SLOTS.map((slot) => {
               const isSelected = selectedTimeSlot === slot.time;
+              if (isSlotTaken(slot)) {
+                return (
+                  <View key={slot.time} style={styles.slotChipLocked}>
+                    <Text style={styles.slotChipTextLocked}>{slot.time}</Text>
+                    <MaterialIcons
+                      name="lock"
+                      size={12}
+                      color="rgba(210, 196, 181, 0.3)"
+                      style={styles.lockIcon}
+                    />
+                  </View>
+                );
+              }
               return (
                 <TouchableOpacity
                   key={slot.time}
@@ -417,8 +444,10 @@ export default function BookAppointmentScreen() {
                 <MaterialIcons name="badge" size={18} color={COLORS.primary} />
               </View>
               <View>
-                <Text style={styles.guestName}>Marcus Johnson</Text>
-                <Text style={styles.guestPhone}>(210) 555-8291</Text>
+                <Text style={styles.guestName}>{userProfile.name}</Text>
+                <Text style={styles.guestPhone}>
+                  {userProfile.phone || userProfile.email || 'VIP Patron'}
+                </Text>
               </View>
             </View>
             <View style={styles.verifiedVipTag}>
@@ -704,19 +733,31 @@ export default function BookAppointmentScreen() {
             </View>
 
             <TouchableOpacity
-              style={styles.confirmBtn}
-              onPress={() => {
-                setReviewModalOpen(false);
-                confirmBooking();
+              style={[
+                styles.confirmBtn,
+                bookingSubmitting && { opacity: 0.7 },
+              ]}
+              disabled={bookingSubmitting}
+              onPress={async () => {
+                const ok = await confirmBooking();
+                if (ok) {
+                  setReviewModalOpen(false);
+                }
               }}
             >
-              <MaterialIcons
-                name="verified"
-                size={18}
-                color={COLORS.onPrimaryFixed}
-              />
+              {bookingSubmitting ? (
+                <ActivityIndicator color={COLORS.onPrimaryFixed} />
+              ) : (
+                <MaterialIcons
+                  name="verified"
+                  size={18}
+                  color={COLORS.onPrimaryFixed}
+                />
+              )}
               <Text style={styles.confirmBtnText}>
-                Lock In Reservation Now
+                {bookingSubmitting
+                  ? 'Locking Chair Slot...'
+                  : 'Lock In Reservation Now'}
               </Text>
             </TouchableOpacity>
           </View>

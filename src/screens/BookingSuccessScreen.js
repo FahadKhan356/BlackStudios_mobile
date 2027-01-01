@@ -18,6 +18,7 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
   const {
     lastBooking,
     currentBarber,
+    barbers,
     effectiveServices,
     totalPrice,
     totalDuration,
@@ -53,8 +54,9 @@ export default function BookingSuccessScreen({ booking: bookingProp }) {
 
   const activeBooking = bookingProp || lastBooking;
   const barber =
-    MOBILE_BARBERS.find((b) => b.id === activeBooking?.barberId) ||
-    currentBarber;
+    barbers.find((b) => b.id === activeBooking?.barberId) ||
+    currentBarber ||
+    MOBILE_BARBERS[0];
 
   const refCode = activeBooking?.refCode || '#BLS-8492';
   const serviceTitle =
