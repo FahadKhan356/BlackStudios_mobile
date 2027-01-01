@@ -166,3 +166,17 @@ Deterministic ID format: **`{barberId}_{YYYY-MM-DD}_{HHmm}`** (e.g. `mateo_2024-
 5. **Lookbook Gallery by Category:** `lookbook` where `category == cat` orderBy `sortOrder ASC`.
 6. **Patron Unread Notifications:** `users/{uid}/notifications` where `read == false` orderBy `createdAt DESC`.
 7. **Barber Verified Reviews:** `barbers/{barberId}/reviews` orderBy `createdAt DESC`.
+
+---
+
+## 4. Seeded Catalog Status (Verified via Firebase MCP)
+Seeded directly into `projects/blackline-studios-mob-sa-6c16e/databases/(default)` using Firebase MCP (`firestore_update_document`) and verified with `firestore_list_documents`:
+
+| Collection | Count | Document IDs |
+|---|---|---|
+| `studios` | 1 | `flagship-babcock` |
+| `barbers` | 3 | `mateo`, `julian`, `dominic` |
+| `services` | 13 | `h1`–`h5`, `b1`–`b6`, `c1`–`c2` |
+| `lookbook` | 6 | `cut-1`–`cut-6` |
+| `loyaltyRewards` | 4 | `rew-1`–`rew-4` |
+| **Total** | **27** | All rule-compliant & ready for live reads |
