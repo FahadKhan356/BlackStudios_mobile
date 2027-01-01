@@ -18,6 +18,7 @@ export default function ProfileScreen() {
     setQrPassModalOpen,
     setActiveTab,
     setAppStage,
+    signOutUser,
     navigateTo,
     userProfile,
     updateUserProfile,
@@ -321,10 +322,7 @@ export default function ProfileScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.quickLinkCard}
-          onPress={() => {
-            setAppStage('auth');
-            showToast('Signed out of VIP session', 'logout');
-          }}
+          onPress={signOutUser}
         >
           <MaterialIcons name="logout" size={18} color={COLORS.error} />
           <Text style={[styles.quickLinkSubTitle, { color: COLORS.error }]}>

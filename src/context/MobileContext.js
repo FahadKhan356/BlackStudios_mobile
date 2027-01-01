@@ -1,16 +1,28 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   ALL_MOBILE_SERVICES,
   INITIAL_MOBILE_APPOINTMENTS,
   INITIAL_NOTIFICATIONS,
   MOBILE_BARBERS,
 } from '../data/mobileData';
+import {
+  ensurePatronProfile,
+  loginAsVipGuest,
+  loginPatronWithEmail,
+  logoutPatron,
+  mapAuthError,
+  registerPatronWithEmail,
+  sendPatronPasswordReset,
+  subscribeToAuthState,
+} from '../services/authService';
 
 const MobileContext = createContext(null);
 
 export function MobileProvider({ children }) {
   // End-to-end app stage: 'onboarding' | 'auth' | 'main'
   const [appStage, setAppStage] = useState('onboarding');
+  const [authUser, setAuthUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   // Primary bottom tabs: 'home' | 'services' | 'book-appointment' | 'appointments' | 'profile'
   const [activeTab, setActiveTabState] = useState('home');
@@ -72,6 +84,127 @@ export function MobileProvider({ children }) {
   // Global UI overlays
   const [toast, setToast] = useState(null);
   const [qrPassModalOpen, setQrPassModalOpen] = useState(false);
+
+  const applyFirestoreProfile = (profileDoc) => {
+    if (!profileDoc) return;
+    setUserProfile((prev) => ({
+      ...prev,
+      name: profileDoc.name || prev.name,
+      firstName:
+        profileDoc.firstName ||
+        (profileDoc.name ? profileDoc.name.split(' ')[0] : prev.firstName),
+      phone: profileDoc.phone ?? prev.phone,
+      email: profileDoc.email ?? prev.email,
+      memberSince: profileDoc.memberSince || prev.memberSince,
+      memberCode: profileDoc.memberCode || '#BLS-8492',
+      referralCode: profileDoc.referralCode || 'MARCUS-VIP25',
+      tier: profileDoc.tier || prev.tier,
+      visitsCount:
+        typeof profileDoc.visitsCount === 'number'
+          ? profileDoc.visitsCount
+          : prev.visitsCount,
+      attendanceScore:
+        typeof profileDoc.attendanceScore === 'number'
+          ? profileDoc.attendanceScore
+          : prev.attendanceScore,
+      smsAlerts: profileDoc.preferences?.smsAlerts ?? prev.smsAlerts,
+      calendarSync: profileDoc.preferences?.calendarSync ?? prev.calendarSync,
+      beveragePref:
+        profileDoc.preferences?.beveragePref || prev.beveragePref,
+    }));
+    if (typeof profileDoc.loyaltyPoints === 'number') {
+      setLoyaltyPoints(profileDoc.loyaltyPoints);
+    }
+    if (Array.isArray(profileDoc.savedLookIds)) {
+      setSavedLookIds(profileDoc.savedLookIds);
+    }
+    if (profileDoc.barberFormula) {
+      setBarberFormula((prev) => ({
+        ...prev,
+        ...profileDoc.barberFormula,
+      }));
+      if (profileDoc.barberFormula.notes) {
+        setBarberNotes(profileDoc.barberFormula.notes);
+      }
+    }
+  };
+
+  // Subscribe to Firebase Auth state on app boot
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthState(async (fbUser) => {
+      setAuthUser(fbUser || null);
+      if (fbUser) {
+        try {
+          const profileDoc = await ensurePatronProfile(fbUser);
+          applyFirestoreProfile(profileDoc);
+        } catch (err) {
+          // Keep graceful local defaults if offline
+        }
+        setAppStage('main');
+      }
+      setAuthLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const signUpWithEmail = async ({ name, email, password, phone }) => {
+    try {
+      const { profile } = await registerPatronWithEmail({
+        name,
+        email,
+        password,
+        phone,
+      });
+      applyFirestoreProfile(profile);
+      setAppStage('main');
+      showToast(`Welcome to BlackLine, ${profile.firstName}`, 'verified');
+    } catch (err) {
+      throw new Error(mapAuthError(err));
+    }
+  };
+
+  const signInWithEmail = async ({ email, password }) => {
+    try {
+      const { profile } = await loginPatronWithEmail({ email, password });
+      applyFirestoreProfile(profile);
+      setAppStage('main');
+      showToast(`Welcome back, ${profile.firstName}`, 'verified');
+    } catch (err) {
+      throw new Error(mapAuthError(err));
+    }
+  };
+
+  const signInAsVipGuest = async () => {
+    try {
+      const { profile } = await loginAsVipGuest();
+      applyFirestoreProfile(profile);
+      setAppStage('main');
+      showToast('Signed in as VIP Guest', 'verified');
+    } catch (err) {
+      throw new Error(mapAuthError(err));
+    }
+  };
+
+  const requestPasswordReset = async (email) => {
+    try {
+      await sendPatronPasswordReset(email);
+      showToast('Password reset link sent to your email', 'mail');
+    } catch (err) {
+      throw new Error(mapAuthError(err));
+    }
+  };
+
+  const signOutUser = async () => {
+    try {
+      await logoutPatron();
+    } catch (err) {
+      // Ignore offline signout error
+    }
+    setAuthUser(null);
+    setScreenStack([]);
+    setAppStage('auth');
+    showToast('Signed out of BlackLine Studios', 'logout');
+  };
 
   const showToast = (message, icon = 'check-circle') => {
     setToast({ message, icon });
@@ -268,6 +401,13 @@ export function MobileProvider({ children }) {
       value={{
         appStage,
         setAppStage,
+        authUser,
+        authLoading,
+        signUpWithEmail,
+        signInWithEmail,
+        signInAsVipGuest,
+        requestPasswordReset,
+        signOutUser,
         activeTab,
         setActiveTab,
         screenStack,

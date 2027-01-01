@@ -19,7 +19,7 @@ import { useMobile } from '../context/MobileContext';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function OnboardingScreen() {
-  const { setAppStage, showToast } = useMobile();
+  const { setAppStage, signInAsVipGuest, showToast } = useMobile();
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -184,8 +184,10 @@ export default function OnboardingScreen() {
           <TouchableOpacity
             style={styles.ghostLinkBtn}
             onPress={() => {
-              setAppStage('main');
-              showToast('Welcome back, Marcus • Tier I VIP');
+              signInAsVipGuest().catch(() => {
+                setAppStage('main');
+                showToast('Welcome back, Marcus • Tier I VIP');
+              });
             }}
             activeOpacity={0.8}
           >

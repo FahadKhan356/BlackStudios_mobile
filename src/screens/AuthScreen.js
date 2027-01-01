@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPOGRAPHY } from '../theme/obsidianTheme';
@@ -17,48 +18,85 @@ import { GoldButton, SecondaryButton } from '../components/ObsidianUI';
 import { useMobile } from '../context/MobileContext';
 
 export default function AuthScreen() {
-  const { setAppStage, userProfile, updateUserProfile, showToast } =
-    useMobile();
+  const {
+    setAppStage,
+    signInWithEmail,
+    signUpWithEmail,
+    signInAsVipGuest,
+    requestPasswordReset,
+  } = useMobile();
 
   const [mode, setMode] = useState('signin'); // 'signin' | 'register'
-  const [method, setMethod] = useState('phone'); // 'phone' | 'email'
-  const [step, setStep] = useState('input'); // 'input' | 'otp'
-  const [fullName, setFullName] = useState(userProfile.name);
-  const [phone, setPhone] = useState('(210) 555-8291');
-  const [email, setEmail] = useState('marcus.j@blacklinevip.com');
-  const [otpDigits, setOtpDigits] = useState(['4', '8', '2', '9']);
-  const [focusedDigit, setFocusedDigit] = useState(0);
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [guestLoading, setGuestLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const otpRefs = [useRef(null), useRef(null), useRef(null), useRef(null)];
+  const handleSubmit = async () => {
+    setErrorMsg('');
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      setErrorMsg('Please enter both your email address and password.');
+      return;
+    }
+    if (mode === 'register' && fullName.trim().length < 2) {
+      setErrorMsg('Please enter your full name to create your VIP profile.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.');
+      return;
+    }
 
-  const targetDestination = method === 'phone' ? `+1 ${phone}` : email;
-
-  const handleSendCode = () => {
-    setStep('otp');
-    showToast(`Verification code sent to ${targetDestination}`, 'sms');
-  };
-
-  const handleDigitChange = (index, val) => {
-    const clean = val.replace(/[^0-9]/g, '').slice(-1);
-    const next = [...otpDigits];
-    next[index] = clean;
-    setOtpDigits(next);
-    if (clean && index < 3 && otpRefs[index + 1].current) {
-      otpRefs[index + 1].current.focus();
+    setSubmitting(true);
+    try {
+      if (mode === 'register') {
+        await signUpWithEmail({
+          name: fullName.trim(),
+          email: cleanEmail,
+          password,
+          phone: phone.trim(),
+        });
+      } else {
+        await signInWithEmail({ email: cleanEmail, password });
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not complete sign in.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleVerify = () => {
-    if (mode === 'register' && fullName.trim()) {
-      updateUserProfile({ name: fullName.trim(), phone, email });
+  const handleForgotPassword = async () => {
+    setErrorMsg('');
+    if (!email.trim()) {
+      setErrorMsg('Enter your account email above to receive a reset link.');
+      return;
     }
-    setAppStage('main');
-    showToast(`Welcome to BlackLine Studios, ${userProfile.firstName}`, 'verified');
+    setSubmitting(true);
+    try {
+      await requestPasswordReset(email.trim());
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not send reset email.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleVipPreview = () => {
-    setAppStage('main');
-    showToast('Signed in as Marcus Johnson • Tier I VIP', 'verified');
+  const handleVipGuest = async () => {
+    setErrorMsg('');
+    setGuestLoading(true);
+    try {
+      await signInAsVipGuest();
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not start VIP guest session.');
+    } finally {
+      setGuestLoading(false);
+    }
   };
 
   return (
@@ -76,13 +114,7 @@ export default function AuthScreen() {
           <TouchableOpacity
             style={styles.backCircle}
             activeOpacity={0.8}
-            onPress={() => {
-              if (step === 'otp') {
-                setStep('input');
-              } else {
-                setAppStage('onboarding');
-              }
-            }}
+            onPress={() => setAppStage('onboarding')}
           >
             <MaterialIcons
               name="arrow-back"
@@ -93,9 +125,7 @@ export default function AuthScreen() {
 
           <View style={styles.stepPill}>
             <MaterialIcons name="lock" size={12} color={COLORS.primary} />
-            <Text style={styles.stepPillText}>
-              {step === 'input' ? 'MEMBER ACCESS' : '2-STEP VERIFICATION'}
-            </Text>
+            <Text style={styles.stepPillText}>FIREBASE VIP AUTH</Text>
           </View>
         </View>
 
@@ -111,64 +141,77 @@ export default function AuthScreen() {
 
           <Text style={styles.kicker}>BLACKLINE STUDIOS • SAN ANTONIO</Text>
           <Text style={styles.headline}>
-            {step === 'otp'
-              ? 'Enter Verification Code'
-              : mode === 'signin'
-              ? 'Welcome Back, Patron'
-              : 'Claim Your VIP Profile'}
+            {mode === 'signin' ? 'Welcome Back, Patron' : 'Claim Your VIP Profile'}
           </Text>
           <Text style={styles.subheadline}>
-            {step === 'otp'
-              ? `We sent a 4-digit studio access code to ${targetDestination}.`
-              : mode === 'signin'
-              ? 'Sign in to access your chair reservations, saved barber formula, and express QR pass.'
-              : 'Create your BlackLine profile to save your cut blueprint and unlock Tier I lounge perks.'}
+            {mode === 'signin'
+              ? 'Sign in with your BlackLine email to sync appointments, barber formula, and express QR pass.'
+              : 'Create your live Firebase patron account to lock chairs and store your personal grooming blueprint.'}
           </Text>
         </View>
 
-        {step === 'input' ? (
-          <View style={styles.formCard}>
-            {/* Sign In / Register Switch */}
-            <View style={styles.segmentedBar}>
-              <TouchableOpacity
+        {/* Auth Form Card */}
+        <View style={styles.formCard}>
+          {/* Sign In / Register Switch */}
+          <View style={styles.segmentedBar}>
+            <TouchableOpacity
+              style={[
+                styles.segmentBtn,
+                mode === 'signin' && styles.segmentBtnActive,
+              ]}
+              onPress={() => {
+                setMode('signin');
+                setErrorMsg('');
+              }}
+              activeOpacity={0.85}
+            >
+              <Text
                 style={[
-                  styles.segmentBtn,
-                  mode === 'signin' && styles.segmentBtnActive,
+                  styles.segmentText,
+                  mode === 'signin' && styles.segmentTextActive,
                 ]}
-                onPress={() => setMode('signin')}
-                activeOpacity={0.85}
               >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    mode === 'signin' && styles.segmentTextActive,
-                  ]}
-                >
-                  Sign In
-                </Text>
-              </TouchableOpacity>
+                Sign In
+              </Text>
+            </TouchableOpacity>
 
-              <TouchableOpacity
+            <TouchableOpacity
+              style={[
+                styles.segmentBtn,
+                mode === 'register' && styles.segmentBtnActive,
+              ]}
+              onPress={() => {
+                setMode('register');
+                setErrorMsg('');
+              }}
+              activeOpacity={0.85}
+            >
+              <Text
                 style={[
-                  styles.segmentBtn,
-                  mode === 'register' && styles.segmentBtnActive,
+                  styles.segmentText,
+                  mode === 'register' && styles.segmentTextActive,
                 ]}
-                onPress={() => setMode('register')}
-                activeOpacity={0.85}
               >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    mode === 'register' && styles.segmentTextActive,
-                  ]}
-                >
-                  New Member
-                </Text>
-              </TouchableOpacity>
+                New Member
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Error Banner */}
+          {errorMsg ? (
+            <View style={styles.errorBanner}>
+              <MaterialIcons
+                name="error-outline"
+                size={16}
+                color={COLORS.error}
+              />
+              <Text style={styles.errorText}>{errorMsg}</Text>
             </View>
+          ) : null}
 
-            {/* Full Name (New Member only) */}
-            {mode === 'register' && (
+          {/* Full Name & Phone (New Member only) */}
+          {mode === 'register' && (
+            <>
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>FULL NAME</Text>
                 <View style={styles.inputBox}>
@@ -183,70 +226,13 @@ export default function AuthScreen() {
                     onChangeText={setFullName}
                     placeholder="Marcus Johnson"
                     placeholderTextColor={COLORS.outline}
+                    autoCapitalize="words"
                   />
                 </View>
               </View>
-            )}
 
-            {/* Phone vs Email Selector */}
-            <View style={styles.methodPills}>
-              <TouchableOpacity
-                style={[
-                  styles.methodChip,
-                  method === 'phone' && styles.methodChipActive,
-                ]}
-                onPress={() => setMethod('phone')}
-              >
-                <MaterialIcons
-                  name="smartphone"
-                  size={15}
-                  color={
-                    method === 'phone'
-                      ? COLORS.onPrimaryFixed
-                      : COLORS.onSurfaceVariant
-                  }
-                />
-                <Text
-                  style={[
-                    styles.methodChipText,
-                    method === 'phone' && styles.methodChipTextActive,
-                  ]}
-                >
-                  Mobile SMS
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.methodChip,
-                  method === 'email' && styles.methodChipActive,
-                ]}
-                onPress={() => setMethod('email')}
-              >
-                <MaterialIcons
-                  name="mail-outline"
-                  size={15}
-                  color={
-                    method === 'email'
-                      ? COLORS.onPrimaryFixed
-                      : COLORS.onSurfaceVariant
-                  }
-                />
-                <Text
-                  style={[
-                    styles.methodChipText,
-                    method === 'email' && styles.methodChipTextActive,
-                  ]}
-                >
-                  Email Address
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Primary Contact Input */}
-            {method === 'phone' ? (
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>MOBILE NUMBER</Text>
+                <Text style={styles.fieldLabel}>MOBILE NUMBER (OPTIONAL)</Text>
                 <View style={styles.inputBox}>
                   <Text style={styles.countryPrefix}>US +1</Text>
                   <View style={styles.prefixDivider} />
@@ -260,143 +246,146 @@ export default function AuthScreen() {
                   />
                 </View>
               </View>
-            ) : (
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
-                <View style={styles.inputBox}>
-                  <MaterialIcons
-                    name="alternate-email"
-                    size={18}
-                    color={COLORS.primary}
-                  />
-                  <TextInput
-                    style={styles.textInput}
-                    value={email}
-                    onChangeText={setEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    placeholder="you@domain.com"
-                    placeholderTextColor={COLORS.outline}
-                  />
-                </View>
-              </View>
-            )}
+            </>
+          )}
 
-            <GoldButton
-              label="Send 4-Digit Access Code"
-              icon="arrow-forward"
-              onPress={handleSendCode}
-            />
-
-            <View style={styles.policyRow}>
+          {/* Email */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
+            <View style={styles.inputBox}>
               <MaterialIcons
-                name="verified-user"
-                size={15}
+                name="alternate-email"
+                size={18}
                 color={COLORS.primary}
               />
-              <Text style={styles.policyText}>
-                Passwordless luxury access • No spam, chair reminders only
+              <TextInput
+                style={styles.textInput}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="you@blacklinevip.com"
+                placeholderTextColor={COLORS.outline}
+              />
+            </View>
+          </View>
+
+          {/* Password */}
+          <View style={styles.fieldGroup}>
+            <View style={styles.labelRow}>
+              <Text style={styles.fieldLabel}>PASSWORD</Text>
+              {mode === 'signin' && (
+                <TouchableOpacity
+                  onPress={handleForgotPassword}
+                  disabled={submitting}
+                >
+                  <Text style={styles.forgotLink}>Forgot Password?</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={styles.inputBox}>
+              <MaterialIcons
+                name="lock-outline"
+                size={18}
+                color={COLORS.primary}
+              />
+              <TextInput
+                style={styles.textInput}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                placeholder="Minimum 6 characters"
+                placeholderTextColor={COLORS.outline}
+              />
+              <TouchableOpacity
+                onPress={() => setShowPassword((prev) => !prev)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <MaterialIcons
+                  name={showPassword ? 'visibility-off' : 'visibility'}
+                  size={19}
+                  color={COLORS.onSurfaceVariant}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {submitting ? (
+            <View style={styles.loadingBtn}>
+              <ActivityIndicator color={COLORS.onPrimaryFixed} />
+              <Text style={styles.loadingBtnText}>
+                {mode === 'register'
+                  ? 'Creating VIP Profile...'
+                  : 'Signing In...'}
               </Text>
             </View>
-          </View>
-        ) : (
-          <View style={styles.formCard}>
-            {/* OTP Digit Grid */}
-            <View style={styles.otpHeaderRow}>
-              <Text style={styles.fieldLabel}>4-DIGIT STUDIO CODE</Text>
-              <TouchableOpacity onPress={() => setStep('input')}>
-                <Text style={styles.changeLink}>Change Contact</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.otpRow}>
-              {otpDigits.map((digit, idx) => (
-                <TextInput
-                  key={idx}
-                  ref={otpRefs[idx]}
-                  style={[
-                    styles.otpCell,
-                    focusedDigit === idx && styles.otpCellFocused,
-                    digit ? styles.otpCellFilled : null,
-                  ]}
-                  value={digit}
-                  onFocus={() => setFocusedDigit(idx)}
-                  onChangeText={(val) => handleDigitChange(idx, val)}
-                  keyboardType="number-pad"
-                  maxLength={1}
-                  textAlign="center"
-                  selectionColor={COLORS.primary}
-                />
-              ))}
-            </View>
-
-            <View style={styles.otpMetaRow}>
-              <TouchableOpacity
-                style={styles.demoChip}
-                onPress={() => {
-                  setOtpDigits(['4', '8', '2', '9']);
-                  showToast('Demo VIP code 4829 applied');
-                }}
-              >
-                <MaterialIcons name="bolt" size={14} color={COLORS.primary} />
-                <Text style={styles.demoChipText}>Auto-fill VIP Code</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => showToast(`New code sent to ${targetDestination}`)}
-              >
-                <Text style={styles.resendText}>Resend Code</Text>
-              </TouchableOpacity>
-            </View>
-
+          ) : (
             <GoldButton
-              label="Verify & Enter Studio"
-              icon="verified"
-              iconPosition="left"
-              onPress={handleVerify}
+              label={
+                mode === 'register'
+                  ? 'Create VIP Account'
+                  : 'Sign In to Studio'
+              }
+              icon="arrow-forward"
+              onPress={handleSubmit}
             />
-          </View>
-        )}
+          )}
 
-        {/* Instant VIP Preview Section */}
+          <View style={styles.policyRow}>
+            <MaterialIcons
+              name="verified-user"
+              size={15}
+              color={COLORS.primary}
+            />
+            <Text style={styles.policyText}>
+              Secured by Firebase Auth • Real-time Firestore profile sync
+            </Text>
+          </View>
+        </View>
+
+        {/* Instant Anonymous VIP Access */}
         <View style={styles.dividerRow}>
           <View style={styles.dividerLine} />
-          <Text style={styles.dividerLabel}>INSTANT ACCESS</Text>
+          <Text style={styles.dividerLabel}>INSTANT GUEST ACCESS</Text>
           <View style={styles.dividerLine} />
         </View>
 
         <TouchableOpacity
           style={styles.vipQuickCard}
           activeOpacity={0.88}
-          onPress={handleVipPreview}
+          onPress={handleVipGuest}
+          disabled={guestLoading || submitting}
         >
           <Image
             source={{ uri: MOBILE_ASSETS.profileAvatar }}
             style={styles.vipAvatar}
           />
           <View style={{ flex: 1 }}>
-            <Text style={styles.vipQuickKicker}>TIER I FOUNDING VIP</Text>
-            <Text style={styles.vipQuickName}>Continue as Marcus Johnson</Text>
+            <Text style={styles.vipQuickKicker}>FIREBASE ANONYMOUS VIP</Text>
+            <Text style={styles.vipQuickName}>Continue as VIP Guest</Text>
             <Text style={styles.vipQuickSub}>
-              14 Visits • Mateo Cruz Formula Saved
+              Instant live session • Full booking &amp; formula sync
             </Text>
           </View>
           <View style={styles.vipArrowCircle}>
-            <MaterialIcons
-              name="arrow-forward"
-              size={18}
-              color={COLORS.onPrimaryFixed}
-            />
+            {guestLoading ? (
+              <ActivityIndicator size="small" color={COLORS.onPrimaryFixed} />
+            ) : (
+              <MaterialIcons
+                name="arrow-forward"
+                size={18}
+                color={COLORS.onPrimaryFixed}
+              />
+            )}
           </View>
         </TouchableOpacity>
 
         <SecondaryButton
-          label="Explore Studio Menu as Guest"
+          label="Browse Studio Menu Offline"
           icon="content-cut"
-          onPress={() => {
-            setAppStage('main');
-            showToast('Browsing BlackLine Studios');
-          }}
+          onPress={() => setAppStage('main')}
         />
       </ScrollView>
     </KeyboardAvoidingView>
@@ -483,7 +472,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceContainer,
     borderRadius: RADIUS.lg,
     padding: 18,
-    gap: 16,
+    gap: 15,
     borderWidth: 1,
     borderColor: '#2a2a2a',
   },
@@ -511,40 +500,41 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: '700',
   },
-  methodPills: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  methodChip: {
-    flex: 1,
+  errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 9,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surfaceContainerLow,
+    gap: 8,
+    backgroundColor: 'rgba(147, 0, 10, 0.35)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 180, 171, 0.35)',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: RADIUS.sm,
   },
-  methodChipActive: {
-    backgroundColor: COLORS.primaryContainer,
-  },
-  methodChipText: {
+  errorText: {
+    flex: 1,
     fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.onSurfaceVariant,
-  },
-  methodChipTextActive: {
-    color: COLORS.onPrimaryFixed,
-    fontWeight: '700',
+    color: COLORS.error,
+    lineHeight: 17,
   },
   fieldGroup: {
     gap: 6,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   fieldLabel: {
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1,
     color: COLORS.onSurfaceVariant,
+  },
+  forgotLink: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.primary,
   },
   inputBox: {
     height: 52,
@@ -574,6 +564,21 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     height: '100%',
   },
+  loadingBtn: {
+    height: 52,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryContainer,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    opacity: 0.85,
+  },
+  loadingBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.onPrimaryFixed,
+  },
   policyRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -582,63 +587,6 @@ const styles = StyleSheet.create({
   },
   policyText: {
     fontSize: 11,
-    color: COLORS.onSurfaceVariant,
-  },
-  otpHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  changeLink: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.primary,
-  },
-  otpRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  otpCell: {
-    flex: 1,
-    height: 60,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceContainerLowest,
-    borderWidth: 1.5,
-    borderColor: '#2e2d2d',
-    color: COLORS.onSurface,
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  otpCellFocused: {
-    borderColor: COLORS.primary,
-  },
-  otpCellFilled: {
-    borderColor: COLORS.brassBorder,
-    color: COLORS.primary,
-  },
-  otpMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  demoChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surfaceContainerHigh,
-  },
-  demoChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.primary,
-  },
-  resendText: {
-    fontSize: 12,
-    fontWeight: '600',
     color: COLORS.onSurfaceVariant,
   },
   dividerRow: {
